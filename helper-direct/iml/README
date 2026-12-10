@@ -1,0 +1,50 @@
+iml/ and ../include/ : the IML library of IIIMF
+===============================================
+
+This is the part of iiimd that loads a language engine (LE) and gives it
+its services: session and desktop bookkeeping, the memory manager and the
+iml_make_*_inst() functions an LE builds its output with.  The helper's
+engine (../engine.c) links it and plays iiimd's part.
+
+Origin:  im-sdk 12.3.91 (iiimf-12.3.91-svn2814), iiimsf/lib/iml/*.c and
+         include/, as archived by Debian (snapshot.debian.org, im-sdk).
+License: the MIT/X style license at the top of each file
+         (Copyright Sun Microsystems, Inc.), not the BSD license of the
+         rest of uim-atok.  IMLSubr.c, ../include/IMCharSubsets.h,
+         ../include/iml/SunIMLock.h and ../include/iml/iml_fop.h carry no
+         notice, in im-sdk either, and come under the same terms as part
+         of im-sdk.  The changes listed below are under those terms too.
+         ../../LICENSE has the list of files and the text.
+
+Not built: fop.c, fop_file.c (the LE's file operations; ../fop_local.c
+replaces them).
+
+Changes to the original files, each marked "uim-atok" or "r3104":
+
+include/iml/SunIMMthd.h
+  iml_desktop_t has one more member at its end, char *client_group.
+  ATOK X3 ships iiimd trunk r3104 (IIIMF, which its license agreement says
+  is distributed under the X license); the debug information of that
+  iiimd shows this member, and no other difference in the structures an
+  LE sees.
+
+iml/SunIMSubr.c
+  iml_make_preedit_draw_with_caret_inst(): the two loops comparing the
+  previous preedit with the current one ran to the previous length, past
+  the end of the current text when the preedit got shorter, and followed
+  the pointers found there.  (Crashed under AddressSanitizer.)
+  iml_make_preedit_draw_with_chgpos_inst(): a preedit that would not fit
+  the fixed buffers (512 characters) is not drawn; the saved feedback is
+  cut at the size of its array.
+  iml_make_status_draw_inst(): a status text that would not fit the
+  cache (512 characters), or has no feedback, is not cached.
+  ATOK X3 stops at 100 characters of input, so the size limits are not
+  reached; they are there so that nothing is written out of bounds.
+
+iml/SunIMConf.c
+  get_ifinfo(): the result of dlsym() for if_GetHotKeyInfo is cast to the
+  type of the variable it is assigned to.  GCC 14 (Debian 13) makes the
+  original cast, to another function pointer type, an error.
+  The Makefile builds these files as C99 (-std=gnu99): they call through
+  pointers declared without parameters, which C23 (the default from
+  GCC 15) reads as taking none.

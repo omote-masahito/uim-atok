@@ -1,0 +1,53 @@
+# Build uim-atok's i386 programs and its Debian packages without ATOK X3:
+# the IIIMF client library and headers come from Debian's im-sdk 12.3.91,
+# fetched from snapshot.debian.org and checked against their SHA-256
+# (tools/fetch-iiimf.sh).  Nothing of ATOK X3 is used, stored or published
+# here; ATOK X3's packages are made by atokx3-install on the user's computer.
+# This checks that they build (and lintian's view of the packages); what is
+# built is not kept as an artifact or attached to a release: uim-atok's
+# packages are not distributed for now (README).
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  i386:
+    runs-on: ubuntu-24.04
+    # Debian 13 (amd64) with an i386 toolchain, as install-system.sh --build host
+    # uses; JavaScript actions such as actions/checkout do not run in an i386
+    # container.
+    container: debian:trixie
+    steps:
+      - name: Install the build dependencies
+        run: |
+          dpkg --add-architecture i386
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git make binutils gcc-multilib libc6-dev-i386 libx11-dev:i386
+      - uses: actions/checkout@v4
+      - name: Check the shell scripts
+        run: for f in tools/*.sh tools/uim-atok-tool tools/atokx3-install; do sh -n "$f"; done
+      - name: Build
+        run: tools/build-binaries.sh build/out
+
+  deb:
+    runs-on: ubuntu-24.04
+    # The packages are built natively on i386 Debian 13, in a container run by
+    # hand (the step runs no JavaScript inside it).
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the packages in i386 Debian 13
+        run: |
+          docker run --rm --platform linux/386 -v "$PWD":/src/uim-atok -w /src/uim-atok \
+            i386/debian:trixie sh -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential debhelper ca-certificates curl libx11-dev lintian
+              dpkg-buildpackage -us -uc -b
+              mkdir -p build/debs
+              mv ../*.deb ../*.changes ../*.buildinfo build/debs/
+              lintian --tag-display-limit 0 build/debs/*.changes || true
+              chown -R '"$(id -u):$(id -g)"' .'

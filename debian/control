@@ -1,0 +1,91 @@
+Source: uim-atok
+Section: utils
+Priority: optional
+Maintainer: Masahito Omote <omote.masahito@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               ca-certificates,
+               curl,
+               libx11-dev
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: uim-atok
+Architecture: all
+Multi-Arch: foreign
+Depends: uim,
+         uim-atok-direct | uim-atok-iiimd,
+         ${misc:Depends}
+Suggests: uim-atok-aux
+Description: ATOK X3 for Linux for uim
+ uim-atok lets uim use ATOK X3 for Linux, JustSystems' Japanese input
+ method of 2007 for the IIIMF framework, on current Debian.
+ .
+ This package has the "atok" input method of uim and the uim-atok-tool
+ command.  ATOK is reached through one of two helpers (i386): in
+ uim-atok-direct or uim-atok-iiimd.
+ .
+ ATOK X3 itself is not included: atokx3-installer makes its packages out of
+ the user's own ATOK X3 media.
+
+Package: uim-atok-direct
+Architecture: i386
+Multi-Arch: foreign
+Depends: atokx3,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: uim-atok
+Description: ATOK X3 for Linux for uim - helper loading ATOK itself
+ uim-atok-helper-direct loads ATOK X3's language engine into a process of
+ its own for each user, confined in a sandbox; no IIIMF server is needed.
+ .
+ ATOK X3 (the atokx3 package) is made by atokx3-install out of the user's
+ own ATOK X3 media.
+
+Package: uim-atok-iiimd
+Architecture: i386
+Multi-Arch: foreign
+Depends: adduser,
+         atokx3,
+         atokx3-iiimf-server,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: uim-atok
+Description: ATOK X3 for Linux for uim - helper using iiimd
+ uim-atok-helper-iiimd reaches ATOK X3 through iiimd, the IIIMF server of
+ the ATOK X3 media, which this package runs as the system service
+ iiimd-atok (as user iiim).  Only members of group iiim can reach it.
+ .
+ ATOK X3 and iiimd (atokx3, atokx3-iiimf-server) are made by
+ atokx3-install out of the user's own ATOK X3 media.
+
+Package: uim-atok-aux
+Architecture: i386
+Multi-Arch: foreign
+Depends: atokx3-gui,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: uim-atok
+Description: ATOK X3 for Linux for uim - ATOK's own windows
+ uim-atok-aux stands in for the IIIMF client that ATOK X3's own windows
+ (its palette, properties, word registration and character palette) were
+ started from; uim-atok-tool and the atok input method open them with it.
+ uim-atok-gtkfix.so makes those GTK+ 2 windows lay out as they did with
+ GTK+ 2.14.
+ .
+ ATOK X3's windows (atokx3-gui) are made by atokx3-install out of the
+ user's own ATOK X3 media.
+
+Package: atokx3-installer
+Architecture: all
+Depends: apt,
+         apt-utils,
+         dpkg (>= 1.19.0),
+         ${misc:Depends}
+Description: make Debian packages of ATOK X3 for Linux out of its media
+ atokx3-install makes Debian packages of ATOK X3 for Linux (i386) out of
+ the user's own ATOK X3 media, puts them into a local apt repository and
+ installs them; or only makes them (--build-only).  JustSystems' update
+ module (atokx3up2) and its module for GTK+ 2.16 can go into them as well.
+ .
+ No file of ATOK X3 is in this package, and none is downloaded: the media
+ is needed.  The packages made must not be given to anyone else.

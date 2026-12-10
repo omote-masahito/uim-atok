@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+# ATOK X3's packages cannot be made here: the media is needed, and dpkg is
+# busy installing this package.  Say what to do next.
+if [ "$1" = configure ] \
+   && ! dpkg-query -W -f '${db:Status-Status}\n' atokx3:i386 2>/dev/null | grep -qx installed; then
+	echo "atokx3-installer: now make and install ATOK X3's packages from its media:" >&2
+	echo "  sudo atokx3-install /media/cdrom   (the top of the ATOK X3 media)" >&2
+	echo "  uim-atok's packages that wait for them are configured then." >&2
+fi
+#DEBHELPER#
+exit 0

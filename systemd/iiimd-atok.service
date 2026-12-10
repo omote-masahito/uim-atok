@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Masahito Omote
+# SPDX-License-Identifier: BSD-3-Clause
+# See the file LICENSE.
+[Unit]
+Description=IIIMF server (iiimd) with ATOK X3 language engine
+Documentation=file:///usr/local/share/doc/uim-atok/README.md
+
+[Service]
+Type=simple
+User=iiim
+Group=iiim
+Environment=LANG=ja_JP.UTF-8
+# iiimd hard-codes /var/run/iiim/.iiimp-unix/9010 and
+# /var/lib/iiim/le/atokx3/users/<user>/ (per-user learning data)
+RuntimeDirectory=iiim
+# The socket itself is world-writable and IIIMP believes whatever user
+# name a client states, so this directory is the access control: only
+# members of group iiim get to the socket.
+RuntimeDirectoryMode=0750
+StateDirectory=iiim iiim/le iiim/le/atokx3 iiim/le/atokx3/users
+StateDirectoryMode=0755
+WorkingDirectory=/var/lib/iiim
+# iiimd forks into the background unless told otherwise
+ExecStart=/usr/bin/iiimd -nodaemon
+Restart=on-failure
+# iiimd is only ever reached through its unix socket.  Its own network
+# namespace keeps it from listening on (or connecting to) anything else.
+PrivateNetwork=yes
+# Light hardening.  Tried with iiimd and ATOK under an equivalent set of
+# namespaces and mounts, but not under systemd itself; drop a line if
+# iiimd fails to start with it.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/iiim /run/iiim
+
+[Install]
+WantedBy=multi-user.target

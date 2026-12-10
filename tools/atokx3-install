@@ -1,0 +1,405 @@
+#!/bin/sh
+# Copyright (c) 2026 Masahito Omote
+# SPDX-License-Identifier: BSD-3-Clause
+# See the file LICENSE.
+#
+# Make Debian packages of ATOK X3 for Linux (i386) out of its media, and
+# install them with apt.
+#
+#   atokx3-install [--update PATH] [--gtk216 PATH] [--all] [--downgrade]
+#                  MEDIA
+#   atokx3-install --build-only [--output DIR] [--update PATH]
+#                  [--gtk216 PATH] MEDIA
+#   atokx3-install --remove-repository
+#
+# MEDIA: the ATOK X3 media (its top directory, e.g. /media/cdrom), or a
+# directory holding its tarballs (atokx-20*i386*tar.gz and the IIIMF
+# iiimf-*-trunk*i386*tar.gz).  The packages are made from those tarballs:
+#
+#   atokx3               ATOK X3: the language engine, its dictionaries
+#                        and settings (what uim-atok-direct needs)
+#   atokx3-gui           ATOK X3's own windows (properties, word
+#                        registration, palettes) and its help; GTK+ 2
+#   atokx3-iiimf-client  the IIIMF client libraries of the media
+#                        (libiiimcf.so.3, libiiimp.so.1)
+#   atokx3-iiimf-server  iiimd of the media (what uim-atok-iiimd needs)
+#
+# and with them libpangox-1.0-0 of Debian 11 (ATOK's windows are linked
+# with it; Debian has not had it since), fetched and checked against its
+# SHA-256.  No file of ATOK X3 or IIIMF is changed: the packages hold the
+# files as the tarballs have them.
+#
+# Unless --build-only is given, the packages are put into a local apt
+# repository, /var/lib/atokx3-installer/repo (listed in
+# /etc/apt/sources.list.d/atokx3-installer.sources), so that apt finds them
+# as dependencies of uim-atok's packages; then atokx3 is installed (with
+# --all, all of them), as well as any of them installed already, so that
+# they stay at one version.  The i386 architecture is added to dpkg if it
+# is not there.
+#
+# --update PATH  JustSystems' update module for ATOK X3 (atokx3up2.tar.gz,
+#                the atokxup-20*i386*tar*gz in it, or a directory holding
+#                either): its ATOK part goes into atokx3 and atokx3-gui.
+#                Its IIIMF part is not used (README of uim-atok).
+# --gtk216 PATH  JustSystems' module for GTK+ 2.16 (atokx3gtk216.tar.gz, or
+#                a directory holding it): its jsgtkext.so goes into
+#                atokx3-gui.  Not needed with uim-atok-aux (README).
+# --all          install all four packages and libpangox, not just atokx3
+# --downgrade    install them even when the atokx3 installed is newer (e.g.
+#                made with --update or --gtk216, and now made without)
+# --build-only   make the packages into DIR (--output; default: the current
+#                directory) and stop: nothing is installed or changed on
+#                this system.  Needs no root.
+# --remove-repository
+#                take the local repository and its apt source away (the
+#                packages installed from it stay installed)
+#
+# The packages hold software that JustSystems licenses to you: they are
+# for this computer, and must not be given to anyone else.
+set -eu
+
+PROG=atokx3-install
+REPO_DIR=/var/lib/atokx3-installer/repo
+SOURCES=/etc/apt/sources.list.d/atokx3-installer.sources
+
+fail() { echo "$PROG: $*" >&2; exit 1; }
+usage() { sed -n '9,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# atokx3-media.sh: next to this script in uim-atok's tree, else where the
+# atokx3-installer package puts it
+HERE=$(cd "$(dirname "$0")" && pwd)
+if [ -r "$HERE/atokx3-media.sh" ]; then
+    MEDIA_LIB=$HERE/atokx3-media.sh
+else
+    MEDIA_LIB=/usr/share/atokx3-installer/atokx3-media.sh
+fi
+
+BUILD_ONLY=0
+ALL=0
+DOWNGRADE=0
+REMOVE_REPO=0
+OUTPUT=
+UPDATE_ARG=
+GTK216_ARG=
+SRC=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --update) UPDATE_ARG=${2:?--update needs a file or a directory}; shift 2 ;;
+        --update=*) UPDATE_ARG=${1#--update=}; shift ;;
+        --gtk216) GTK216_ARG=${2:?--gtk216 needs a file or a directory}; shift 2 ;;
+        --gtk216=*) GTK216_ARG=${1#--gtk216=}; shift ;;
+        --output) OUTPUT=${2:?--output needs a directory}; shift 2 ;;
+        --output=*) OUTPUT=${1#--output=}; shift ;;
+        --build-only) BUILD_ONLY=1; shift ;;
+        --all) ALL=1; shift ;;
+        --downgrade) DOWNGRADE=1; shift ;;
+        --remove-repository) REMOVE_REPO=1; shift ;;
+        -h|--help) usage ;;
+        -*) echo "$PROG: unknown option $1" >&2; usage ;;
+        *) [ -z "$SRC" ] || usage; SRC=$1; shift ;;
+    esac
+done
+
+if [ "$REMOVE_REPO" = 1 ]; then
+    [ -z "$SRC$UPDATE_ARG$GTK216_ARG$OUTPUT" ] && [ "$BUILD_ONLY$ALL$DOWNGRADE" = 000 ] || usage
+    [ "$(id -u)" = 0 ] || fail "run as root"
+    rm -f "$SOURCES"
+    rm -rf "$REPO_DIR"
+    rmdir /var/lib/atokx3-installer 2>/dev/null || true
+    apt-get update
+    echo "The local repository is gone; packages installed from it stay installed."
+    echo "To remove them too:  apt purge atokx3 atokx3-gui atokx3-iiimf-client atokx3-iiimf-server"
+    exit 0
+fi
+
+[ -n "$SRC" ] || usage
+[ -d "$SRC" ] || fail "no such directory: $SRC"
+if [ "$BUILD_ONLY" = 0 ]; then
+    [ -z "$OUTPUT" ] || fail "--output goes with --build-only"
+    [ "$(id -u)" = 0 ] || fail "run as root (or with --build-only)"
+else
+    [ "$ALL$DOWNGRADE" = 00 ] || fail "--all and --downgrade go without --build-only"
+    OUTPUT=${OUTPUT:-.}
+    [ -d "$OUTPUT" ] || fail "no such directory: $OUTPUT"
+    OUTPUT=$(cd "$OUTPUT" && pwd)
+fi
+for c in dpkg-deb tar gzip md5sum; do
+    command -v "$c" >/dev/null 2>&1 || fail "$c is missing"
+done
+[ "$BUILD_ONLY" = 1 ] || command -v apt-ftparchive >/dev/null 2>&1 || fail "apt-ftparchive is missing (apt-utils)"
+[ -r "$MEDIA_LIB" ] || fail "$MEDIA_LIB is missing"
+# shellcheck source=atokx3-media.sh
+. "$MEDIA_LIB"
+
+WORK=$(mktemp -d)
+UPDATE_TMP=$WORK/update
+mkdir "$UPDATE_TMP"
+trap 'rm -rf "$WORK"' EXIT
+trap 'exit 1' HUP INT TERM
+
+SRC=$(media_tarball_dir "$SRC")
+
+echo "== looking at the media ($SRC)"
+ATOK_TAR=$(find_tar 'atokx-20*i386*tar*gz')
+PROTO_TAR=$(find_tar '*iiimf-protocol-lib-trunk*i386*tar*gz')
+CLIENT_TAR=$(find_tar '*iiimf-client-lib-trunk*i386*tar*gz')
+SERVER_TAR=$(find_server_tar '*iiimf-server-trunk*i386*tar*gz')
+find_update_tar
+find_gtk216_tar
+for t in "$ATOK_TAR" "$PROTO_TAR" "$CLIENT_TAR" "$SERVER_TAR"; do
+    check_tarball "$t"
+done
+[ -z "$UPDATE_TAR" ] || check_update_tarball "$UPDATE_TAR"
+[ -z "$GTK216_TAR" ] || check_update_tarball "$GTK216_TAR"
+# what each tarball may hold: $2 matches each whole member path
+only_under() {
+    bad=$(tar tzf "$1" | sed -e 's|^\./||' -e 's|/$||' -e '/^$/d' | grep -v -x -E "$2" | head -n 3) || true
+    [ -z "$bad" ] || fail "$1 holds files outside ${3}: $bad"
+}
+only_under "$ATOK_TAR" 'etc|etc/opt|etc/opt/atokx3(/.*)?|opt|opt/atokx3(/.*)?|usr|usr/lib|usr/lib/iiim(/.*)?' \
+    "/opt/atokx3, /etc/opt/atokx3 and /usr/lib/iiim"
+only_under "$PROTO_TAR" 'usr|usr/lib|usr/lib/libiiimp[^/]*' "/usr/lib/libiiimp*"
+only_under "$CLIENT_TAR" 'usr|usr/lib|usr/lib/libiiimcf[^/]*' "/usr/lib/libiiimcf*"
+
+# versions, from the file names: atokx-20.0-1.0.0.i386.tar.gz -> 20.0.1.0.0,
+# iiimf-...-trunk_r3104-js1.i386.tar.gz -> 3104-js1
+atok_version() {
+    v=$(basename "$1" | sed -n 's/.*atokx\(up\)\{0,1\}-\([0-9][0-9.]*[0-9]\)-\([0-9][0-9.]*[0-9]\)[._]i386.*/\2.\3/p')
+    echo "${v:-20.0}"
+}
+ATOK_VERSION=$(atok_version "${UPDATE_TAR:-$ATOK_TAR}")
+[ -z "$GTK216_TAR" ] || ATOK_VERSION=$ATOK_VERSION+gtk216
+ATOK_VERSION=$ATOK_VERSION-1
+IIIMF_VERSION=$(basename "$SERVER_TAR" | sed -n 's/.*trunk_r\([0-9][0-9]*\)-\(js[0-9][0-9]*\).*/\1-\2/p')
+[ -n "$IIIMF_VERSION" ] || IIIMF_VERSION=3104-js1
+echo "  atokx3 $ATOK_VERSION, atokx3-iiimf-* $IIIMF_VERSION"
+[ -z "$UPDATE_TAR" ] || echo "  with the ATOK part of the update module: $UPDATE_TAR"
+[ -z "$GTK216_TAR" ] || echo "  with the module for GTK+ 2.16: $GTK216_TAR"
+
+# unpack into package trees
+unpack() {
+    mkdir -p "$2"
+    tar xzf "$1" -C "$2" --no-same-owner --exclude='./var/run' --exclude='./var/run/*' \
+        --exclude='var/run' --exclude='var/run/*'
+}
+echo "== unpacking"
+P=$WORK/pkg
+unpack "$ATOK_TAR" "$P/atokx3"
+[ -z "$UPDATE_TAR" ] || unpack "$UPDATE_TAR" "$P/atokx3"
+[ -z "$GTK216_TAR" ] || unpack "$GTK216_TAR" "$P/atokx3"
+mkdir -p "$P/atokx3-gui/opt/atokx3/lib"
+mv "$P/atokx3/opt/atokx3/lib/client" "$P/atokx3-gui/opt/atokx3/lib/"
+mv "$P/atokx3/opt/atokx3/doc" "$P/atokx3-gui/opt/atokx3/"
+unpack "$PROTO_TAR" "$P/atokx3-iiimf-client"
+unpack "$CLIENT_TAR" "$P/atokx3-iiimf-client"
+unpack "$SERVER_TAR" "$P/atokx3-iiimf-server"
+rmdir "$P/atokx3-iiimf-server/var/run" 2>/dev/null || true
+# what came with the setuid/setgid bit is shown, not changed
+special=$(find "$P" -type f \( -perm -4000 -o -perm -2000 \) | sed "s|^$P/[^/]*||")
+if [ -n "$special" ]; then
+    echo "  note: these have the setuid/setgid bit in the tarballs, and keep it:"
+    echo "$special" | sed 's/^/    /'
+fi
+
+# the packages' control files.  The dependencies are what dpkg-shlibdeps
+# finds on Debian 13 for the programs and libraries in them (with the
+# names before the 64-bit time_t transition as alternatives).
+GLIBC='libc6 (>= 2.3.6), libgcc-s1 (>= 3.0), libstdc++6 (>= 4.1.1)'
+common_fields() {
+    cat <<EOF
+Package: $1
+Version: $2
+Architecture: i386
+Maintainer: Built locally by atokx3-install <root@localhost>
+Installed-Size: $(du -sk "$P/$1" | cut -f1)
+Section: non-free/utils
+Priority: optional
+EOF
+}
+control() {
+    pkg=$1; mkdir -p "$P/$pkg/DEBIAN"
+    {
+        case $pkg in
+            atokx3)
+                common_fields "$pkg" "$ATOK_VERSION"
+                cat <<EOF
+Depends: $GLIBC, libx11-6
+Suggests: atokx3-gui
+Conflicts: atokx
+Replaces: atokx
+Description: ATOK X3 for Linux (built locally from its media)
+ ATOK X3 for Linux by JustSystems: the language engine, its dictionaries
+ and settings.  The engine is reached through IIIMF; uim-atok lets uim
+ use it.
+ .
+ Made by atokx3-install from the media installed here.  It must not be
+ given to anyone else (ATOK X3's license).
+EOF
+                ;;
+            atokx3-gui)
+                common_fields "$pkg" "$ATOK_VERSION"
+                cat <<EOF
+Depends: atokx3 (= $ATOK_VERSION), atokx3-iiimf-client, $GLIBC, libx11-6,
+ libatk1.0-0t64 (>= 1.12.4) | libatk1.0-0 (>= 1.12.4),
+ libgdk-pixbuf-2.0-0 (>= 2.22.0),
+ libglib2.0-0t64 (>= 2.12.0) | libglib2.0-0 (>= 2.12.0),
+ libgtk2.0-0t64 (>= 2.24.0) | libgtk2.0-0 (>= 2.24.0),
+ libpango-1.0-0 (>= 1.14.0), libpangoxft-1.0-0 (>= 1.14.0),
+ libpangox-1.0-0 (>= 0.0.2)
+Description: ATOK X3 for Linux: its own windows (built locally from its media)
+ ATOK X3's GTK+ 2 programs (properties, word registration, the palettes)
+ and its help.  uim-atok-aux opens them for uim.
+ .
+ Made by atokx3-install from the media installed here.  It must not be
+ given to anyone else (ATOK X3's license).
+EOF
+                ;;
+            atokx3-iiimf-client)
+                common_fields "$pkg" "$IIIMF_VERSION"
+                cat <<EOF
+Depends: libc6 (>= 2.3)
+Conflicts: libiiimcf3, libiiimp1, iiimf-client-lib, iiimf-protocol-lib
+Replaces: libiiimcf3, libiiimp1, iiimf-client-lib, iiimf-protocol-lib
+Description: IIIMF client libraries of the ATOK X3 media (built locally)
+ libiiimcf.so.3 and libiiimp.so.1 of IIIMF trunk r$IIIMF_VERSION, as
+ JustSystems built them for ATOK X3 for Linux.
+ .
+ Made by atokx3-install from the media installed here.
+EOF
+                ;;
+            atokx3-iiimf-server)
+                common_fields "$pkg" "$IIIMF_VERSION"
+                cat <<EOF
+Depends: atokx3-iiimf-client (= $IIIMF_VERSION), $GLIBC,
+ libcrypt1 (>= 1:4.1.0), libpam0g (>= 0.99.7.1), libwrap0 (>= 7.6-4~),
+ libxml2 (>= 2.6.27) | libxml2-16, zlib1g (>= 1:1.1.4)
+Conflicts: iiimf-server
+Replaces: iiimf-server
+Description: IIIMF server (iiimd) of the ATOK X3 media (built locally)
+ iiimd of IIIMF trunk r$IIIMF_VERSION, as JustSystems built it for ATOK X3
+ for Linux.  uim-atok-iiimd runs it as a system service.
+ .
+ Made by atokx3-install from the media installed here.
+EOF
+                ;;
+        esac
+    } > "$P/$pkg/DEBIAN/control"
+    # every file below /etc is a conffile
+    if [ -d "$P/$pkg/etc" ]; then
+        (cd "$P/$pkg" && find etc -type f | sed 's|^|/|' | sort) > "$P/$pkg/DEBIAN/conffiles"
+    fi
+    # the shared libraries in /usr/lib: ld.so's cache
+    case $pkg in
+        atokx3-iiimf-*) echo 'activate-noawait ldconfig' > "$P/$pkg/DEBIAN/triggers" ;;
+    esac
+    (cd "$P/$pkg" && find . -path ./DEBIAN -prune -o -type f -print | sed 's|^\./||' | sort \
+        | xargs -r -d '\n' md5sum) > "$P/$pkg/DEBIAN/md5sums"
+}
+
+echo "== making the packages"
+DEBS=$WORK/debs
+mkdir "$DEBS"
+for pkg in atokx3 atokx3-gui atokx3-iiimf-client atokx3-iiimf-server; do
+    control "$pkg"
+    chmod 755 "$P/$pkg" "$P/$pkg/DEBIAN"
+    dpkg-deb --root-owner-group -Zxz --build "$P/$pkg" "$DEBS/" >/dev/null
+done
+fetch_pangox "$PANGOX_DEB" "$PANGOX_DEB_SHA256" "$DEBS"
+ls -l "$DEBS" | sed -n 's/^.* \([^ ]*\.deb\)$/  \1/p'
+
+if [ "$BUILD_ONLY" = 1 ]; then
+    cp "$DEBS"/*.deb "$OUTPUT/"
+    echo "The packages are in $OUTPUT; nothing is installed."
+    echo "They hold ATOK X3, which must not be given to anyone else."
+    exit 0
+fi
+
+# not back to an older ATOK X3 unless asked
+installed=$(dpkg-query -W -f '${db:Status-Status} ${Version}\n' atokx3:i386 2>/dev/null \
+                | sed -n 's/^installed //p') || true
+if [ -n "$installed" ] && [ "$DOWNGRADE" = 0 ] \
+   && dpkg --compare-versions "$installed" gt "$ATOK_VERSION"; then
+    fail "atokx3 $installed is installed, newer than the $ATOK_VERSION made now
+  (was it made with --update or --gtk216 before?).  Give those again, or
+  --downgrade to install $ATOK_VERSION anyway."
+fi
+
+echo "== the local repository ($REPO_DIR)"
+install -d -m 755 "$REPO_DIR"
+rm -f "$REPO_DIR"/*.deb "$REPO_DIR/Packages" "$REPO_DIR/Packages.gz" "$REPO_DIR/Release"
+cp "$DEBS"/*.deb "$REPO_DIR/"
+chmod 644 "$REPO_DIR"/*.deb
+(cd "$REPO_DIR" && apt-ftparchive packages . > Packages && gzip -9nk Packages)
+cat > "$SOURCES" <<EOF
+# ATOK X3 packages made by atokx3-install from the media (only on this
+# computer).  "atokx3-install --remove-repository" takes this away.
+Types: deb
+URIs: file:$REPO_DIR
+Suites: ./
+Trusted: yes
+EOF
+
+echo "== i386 and apt"
+dpkg --print-foreign-architectures | grep -qx i386 || dpkg --add-architecture i386
+apt-get update
+
+# apt-get -y ARGS, after a look at what it would remove
+apt_run() {
+    removals=$(LC_ALL=C apt-get -s "$@" | awk '$1 == "Remv" { print "  " $2 }')
+    if [ -n "$removals" ] && [ "${ATOKX3_ALLOW_REMOVE:-0}" != 1 ]; then
+        echo "installing would REMOVE these packages:" >&2
+        echo "$removals" >&2
+        echo "run again with ATOKX3_ALLOW_REMOVE=1 to accept that." >&2
+        exit 1
+    fi
+    apt-get -y "$@"
+}
+apt_install() {
+    apt_run install --allow-downgrades "$@"
+}
+# uim-atok's packages may be unpacked already and wait for these (all of
+# them given to dpkg -i at once, before this ran).  apt then takes only
+# "apt-get --fix-broken install" without packages: it installs what they
+# need from the local repository and configures them.
+if ! apt-get check >/dev/null 2>&1; then
+    echo "== configuring the packages that wait for ATOK X3's"
+    apt_run --fix-broken install
+fi
+# the versions just made, also when one of them is older than the one
+# installed (e.g. made again without --gtk216)
+version_of() {
+    case $1 in
+        atokx3|atokx3-gui) echo "$ATOK_VERSION" ;;
+        atokx3-iiimf-*) echo "$IIIMF_VERSION" ;;
+        libpangox-1.0-0) echo "${PANGOX_DEB#*_}" | cut -d_ -f1 ;;
+    esac
+}
+WANT=atokx3:i386=$ATOK_VERSION
+for pkg in atokx3-gui atokx3-iiimf-client atokx3-iiimf-server libpangox-1.0-0; do
+    if [ "$ALL" = 1 ] || dpkg-query -W -f '${db:Status-Status}\n' "$pkg:i386" 2>/dev/null | grep -qx installed; then
+        WANT="$WANT $pkg:i386=$(version_of "$pkg")"
+    fi
+done
+echo "== installing: $WANT"
+# shellcheck disable=SC2086
+apt_install $WANT
+
+# install-system.sh's list of what it unpacked: its uninstall line in the
+# README would now remove files that belong to packages
+if [ -f /var/lib/uim-atok/manifest ]; then
+    mv /var/lib/uim-atok/manifest /var/lib/uim-atok/manifest.before-packages
+    echo
+    echo "note: uim-atok's install-system.sh was used on this system before.  Its"
+    echo "  list of the files it unpacked is now /var/lib/uim-atok/manifest.before-packages"
+    echo "  (those files are replaced by the packages' as they are installed).  What it"
+    echo "  put under /usr/local and /etc/systemd/system/iiimd-atok.service is still"
+    echo "  there: see uim-atok's README (\"install-system.sh から deb パッケージへ\")."
+fi
+echo
+if dpkg-query -W -f '${db:Status-Status}\n' uim-atok 2>/dev/null | grep -qx installed; then
+    echo "Done."
+else
+    echo "Done.  uim then needs uim-atok's packages: uim-atok with uim-atok-direct"
+    echo "(or uim-atok-iiimd), and uim-atok-aux for ATOK's own windows; apt takes"
+    echo "what they need of the packages above from the local repository."
+fi

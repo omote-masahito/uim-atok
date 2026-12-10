@@ -1,0 +1,81 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: uim-atok
+Upstream-Contact: Masahito Omote <omote.masahito@gmail.com>
+Comment:
+ ATOK X3 for Linux is not included in the source or in any package built
+ from it: atokx3-installer makes packages of it out of the user's own
+ media, on the user's computer.
+ .
+ The i386 programs are built against the IIIMF client library and headers
+ of Debian's im-sdk 12.3.91-6.5 (libiiimcf-dev, libiiimp-dev), fetched from
+ snapshot.debian.org at build time by tools/fetch-iiimf.sh; none of them is
+ in the source, and none is copied into a package (the programs are linked
+ dynamically and use the IIIMF library of the ATOK X3 media at run time).
+ Debian's im-sdk stated its license as the MIT/X notice below (apart from
+ CSConv and iiimgcf, which are not used).
+
+Files: *
+Copyright: 2026 Masahito Omote
+License: BSD-3-Clause
+
+Files: helper-direct/iml/*.c
+       helper-direct/iml/*.h
+       helper-direct/include/*
+Copyright: 1990-2001 Sun Microsystems, Inc.
+License: MIT-Sun
+Comment: The IML library of im-sdk 12.3.91 (iiimf-12.3.91-svn2814).
+ IMLSubr.c, IMCharSubsets.h, SunIMLock.h and iml_fop.h carry no notice of
+ their own, in im-sdk as well, and are distributed as part of im-sdk under
+ the same terms.  helper-direct/iml/README lists the changes made for
+ uim-atok, which are under the same terms.
+
+License: BSD-3-Clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ 3. Neither the name of authors nor the names of its contributors
+    may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS ``AS IS''
+ AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
+ LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ POSSIBILITY OF SUCH DAMAGE.
+
+License: MIT-Sun
+ Permission is hereby granted, free of charge, to any person obtaining a
+ copy of this software and associated documentation files (the
+ "Software"), to deal in the Software without restriction, including
+ without limitation the rights to use, copy, modify, merge, publish,
+ distribute, sublicense, and/or sell copies of the Software, and to
+ permit persons to whom the Software is furnished to do so, subject to
+ the following conditions: The above copyright notice and this
+ permission notice shall be included in all copies or substantial
+ portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+ OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+ IN NO EVENT SHALL THE OPEN GROUP OR SUN MICROSYSTEMS, INC. BE LIABLE
+ FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+ CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH
+ THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE EVEN IF
+ ADVISED IN ADVANCE OF THE POSSIBILITY OF SUCH DAMAGES.
+ .
+ Except as contained in this notice, the names of The Open Group and/or
+ Sun Microsystems, Inc. shall not be used in advertising or otherwise to
+ promote the sale, use or other dealings in this Software without prior
+ written authorization from The Open Group and/or Sun Microsystems,
+ Inc., as applicable.

@@ -1,0 +1,215 @@
+#!/bin/sh
+# Copyright (c) 2026 Masahito Omote
+# SPDX-License-Identifier: BSD-3-Clause
+# See the file LICENSE.
+#
+# uim-atok-tool - open one of ATOK X3's own windows.
+#
+#   uim-atok-tool [--backend direct|iiimd] [--gtk-fix auto|on|off]
+#                 [--palette-window on|off] [--status-window on|off]
+#                 [--verbose] property|regword|charpalette|palette
+#
+#     property     ATOK properties (settings)
+#     regword      word registration
+#     charpalette  character palette
+#     palette      ATOK's palette (toolbar) for the applications on this display
+#
+# The window belongs to the ATOK that uim-atok types with: what is changed
+# or registered there is in effect at once.  It is an X11 program of 2007
+# (GTK+ 2, i386); on Wayland it runs through Xwayland.  The command returns
+# when the window has been closed.  Started again while a window is open,
+# it opens the other window from the same process and returns.
+#
+# "palette" starts the palette host (uim-atok-aux palette), which stays as
+# long as applications on this X display have ATOK contexts; atok.scm
+# starts it by itself (atok-palette?).  It returns at once when the
+# display already has one.
+#
+# --backend says which ATOK: the direct helper's engine or iiimd's.  Left
+# out, it is what atok.scm picks: ~/.uim's atok-backend if it sets one, else
+# direct if that helper is installed, else iiimd.
+#
+# --gtk-fix: on GTK+ 2.15 and later, ATOK's notes and homonym usage windows
+# lay out their rows side by side, and its palette does not turn vertical,
+# unless ATOK's update for GTK+ 2.16 (atokx3gtk216.tar.gz) is installed.
+# "on" preloads uim-atok-gtkfix.so into ATOK's windows, which fixes that
+# another way (README); "off" does not; "auto" does unless the update is
+# installed.
+# Left out, it is ~/.uim's atok-gtk-fix ('auto, #t or #f), else auto.
+#
+# --palette-window off: ATOK shows no palette window, while its windows at
+# the text cursor are still shown (ATOK_DISABLE_PALETTE=t for ATOK's
+# windows).  --status-window on: ATOK shows its status (as on the palette)
+# in a small window at the text cursor while it is on
+# (ATOK_ENABLE_STATUS_WINDOW=t).  Both need ATOK 20.0.3.0, of JustSystems'
+# update module (README); before that ATOK goes without them.  Left out,
+# they are ~/.uim's atok-palette-window? and atok-status-window? (#t or #f),
+# else what the environment has.
+#
+# Typing Japanese into these windows: they are GTK+ 2 programs and take
+# their input method from XIM.  With uim-xim running (XMODIFIERS=@im=uim)
+# that is uim, and so ATOK itself; without it they take plain keys only.
+set -eu
+
+LIBEXEC=${UIM_ATOK_LIBEXEC:-/usr/local/libexec}
+AUX=$LIBEXEC/uim-atok-aux
+BACKEND=
+GTKFIX=
+PALWIN=
+STATUSWIN=
+VERBOSE=
+CMD=
+
+usage() {
+    sed -n '6,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+# UIM_ATOK_TOOL_VERBOSE=1: as --verbose (for a tool atok.scm starts; the
+# messages go where the application's stderr goes)
+[ -z "${UIM_ATOK_TOOL_VERBOSE:-}" ] || VERBOSE=--verbose
+while [ $# -gt 0 ]; do
+    case $1 in
+        --backend) BACKEND=${2:?--backend needs direct or iiimd}; shift 2 ;;
+        --backend=*) BACKEND=${1#--backend=}; shift ;;
+        --gtk-fix) GTKFIX=${2:?--gtk-fix needs auto, on or off}; shift 2 ;;
+        --gtk-fix=*) GTKFIX=${1#--gtk-fix=}; shift ;;
+        --palette-window) PALWIN=${2:?--palette-window needs on or off}; shift 2 ;;
+        --palette-window=*) PALWIN=${1#--palette-window=}; shift ;;
+        --status-window) STATUSWIN=${2:?--status-window needs on or off}; shift 2 ;;
+        --status-window=*) STATUSWIN=${1#--status-window=}; shift ;;
+        --verbose) VERBOSE=--verbose; shift ;;
+        -h|--help) usage ;;
+        -*) echo "uim-atok-tool: unknown option $1" >&2; usage ;;
+        *) [ -z "$CMD" ] || usage; CMD=$1; shift ;;
+    esac
+done
+case $CMD in
+    property|regword|charpalette|palette) ;;
+    *) usage ;;
+esac
+
+fail() {
+    echo "uim-atok-tool: $*" >&2
+    exit 1
+}
+
+[ -x "$AUX" ] || fail "$AUX is not installed (the uim-atok-aux package, or install-system.sh --aux)"
+[ -n "${DISPLAY:-}" ] || fail "\$DISPLAY is not set: ATOK's windows are X11 programs and need an X server (Xwayland on Wayland)"
+
+if [ -z "$BACKEND" ]; then
+    # the last (define atok-backend 'NAME) of ~/.uim, as uim would end up with
+    if [ -r "$HOME/.uim" ]; then
+        BACKEND=$(sed -n "s/^[[:space:]]*(define[[:space:]]\{1,\}atok-backend[[:space:]]\{1,\}'\([a-z]*\)).*/\1/p" \
+                      "$HOME/.uim" | tail -n 1)
+    fi
+    if [ -z "$BACKEND" ]; then
+        if [ -x "$LIBEXEC/uim-atok-helper-direct" ]; then BACKEND=direct; else BACKEND=iiimd; fi
+    fi
+fi
+
+say() { [ -z "$VERBOSE" ] || echo "uim-atok-tool: $*" >&2; }
+
+# the value ~/.uim gives the variable $1 ("on" for #t, "off" for #f, else
+# nothing): the last (define NAME VALUE) of it
+uim_setting() {
+    [ -r "$HOME/.uim" ] || return 0
+    case $(sed -n "s/^[[:space:]]*(define[[:space:]]\{1,\}$1[[:space:]]\{1,\}\([^[:space:])]*\)).*/\1/p" \
+               "$HOME/.uim" | tail -n 1) in
+        "#t") echo on ;;
+        "#f") echo off ;;
+    esac
+}
+
+# ATOK's windows on GTK+ >= 2.15 (--gtk-fix above)
+[ -n "$GTKFIX" ] || GTKFIX=$(uim_setting atok-gtk-fix)
+GTKFIX_SO=${UIM_ATOK_GTKFIX:-/usr/local/lib/uim-atok/uim-atok-gtkfix.so}
+JSGTKEXT=/opt/atokx3/lib/client/jsgtkext.so
+case ${GTKFIX:-auto} in
+    auto)
+        # ATOK's update for GTK+ 2.16 replaces jsgtkext.so with one that sets
+        # the orientation itself (it refers to gtk_orientable_set_orientation)
+        if [ -r "$JSGTKEXT" ] && grep -a -q gtk_orientable_set_orientation "$JSGTKEXT"; then
+            say "jsgtkext.so is ATOK's update for GTK+ 2.16: no $GTKFIX_SO"
+            GTKFIX=off
+        else
+            GTKFIX=on
+        fi
+        ;;
+    on|off) ;;
+    *) fail "--gtk-fix must be auto, on or off" ;;
+esac
+# set in the environment only for uim-atok-aux and ATOK's windows, not for
+# the commands run here or the engine (preload, below)
+PRELOAD=
+if [ "$GTKFIX" = on ]; then
+    if [ -r "$GTKFIX_SO" ]; then
+        PRELOAD=$GTKFIX_SO
+        say "ATOK's windows get $GTKFIX_SO"
+    else
+        echo "uim-atok-tool: $GTKFIX_SO is not installed: ATOK's notes windows may be broken (README)" >&2
+    fi
+fi
+
+# ATOK's palette window and status window (--palette-window, --status-window)
+[ -n "$PALWIN" ] || PALWIN=$(uim_setting 'atok-palette-window?')
+[ -n "$STATUSWIN" ] || STATUSWIN=$(uim_setting 'atok-status-window?')
+case $PALWIN in
+    off) ATOK_DISABLE_PALETTE=t; export ATOK_DISABLE_PALETTE ;;
+    on) unset ATOK_DISABLE_PALETTE ;;
+    "") ;;
+    *) fail "--palette-window must be on or off" ;;
+esac
+case $STATUSWIN in
+    on) ATOK_ENABLE_STATUS_WINDOW=t; export ATOK_ENABLE_STATUS_WINDOW ;;
+    off) unset ATOK_ENABLE_STATUS_WINDOW ;;
+    "") ;;
+    *) fail "--status-window must be on or off" ;;
+esac
+if [ -n "${ATOK_DISABLE_PALETTE:-}${ATOK_ENABLE_STATUS_WINDOW:-}" ]; then
+    # ATOK 20.0.3.0's BasicAux knows them; 20.0.1.0's does not
+    if grep -a -q ATOK_DISABLE_PALETTE /opt/atokx3/lib/client/xaux/BasicAux 2>/dev/null; then
+        say "ATOK's windows get${ATOK_DISABLE_PALETTE:+ ATOK_DISABLE_PALETTE=$ATOK_DISABLE_PALETTE}${ATOK_ENABLE_STATUS_WINDOW:+ ATOK_ENABLE_STATUS_WINDOW=$ATOK_ENABLE_STATUS_WINDOW}"
+    else
+        echo "uim-atok-tool: this ATOK has no setting for its palette and status windows" \
+             "(it comes with ATOK's update module, 20.0.3.0; README)" >&2
+    fi
+fi
+
+# The windows are GTK+ 2 programs for i386, for which there is no uim input
+# module; XIM is what they can use.
+GTK_IM_MODULE=xim
+XMODIFIERS=${XMODIFIERS:-@im=uim}
+export GTK_IM_MODULE XMODIFIERS
+# they are not Qt, but nothing of this session's toolkit settings is meant for them
+unset GTK_IM_MODULE_FILE GTK_PATH GTK2_RC_FILES 2>/dev/null || true
+
+preload() {
+    if [ -n "$PRELOAD" ]; then
+        LD_PRELOAD="$PRELOAD${LD_PRELOAD:+ $LD_PRELOAD}"
+        export LD_PRELOAD
+    fi
+}
+
+case $BACKEND in
+    direct)
+        [ -x "$LIBEXEC/uim-atok-helper-direct" ] || fail "$LIBEXEC/uim-atok-helper-direct is not installed"
+        # an engine of ours, started if none runs; it stays while the windows are connected
+        SOCK=$("$LIBEXEC/uim-atok-helper-direct" --start-engine) || exit 1
+        preload
+        exec "$AUX" $VERBOSE --no-spool --server "$SOCK" "$CMD"
+        ;;
+    iiimd)
+        # iiimd's socket: UIM_ATOK_IIIMD as for the helper, else the library's default
+        # (a directory there holds the socket "9010"; the library wants NODE,SERVICE)
+        preload
+        if [ -n "${UIM_ATOK_IIIMD:-}" ]; then
+            if [ -d "$UIM_ATOK_IIIMD" ]; then UIM_ATOK_IIIMD=${UIM_ATOK_IIIMD%/},9010; fi
+            exec "$AUX" $VERBOSE --server "$UIM_ATOK_IIIMD" "$CMD"
+        fi
+        exec "$AUX" $VERBOSE "$CMD"
+        ;;
+    *)
+        fail "--backend must be direct or iiimd"
+        ;;
+esac

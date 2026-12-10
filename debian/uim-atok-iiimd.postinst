@@ -1,0 +1,33 @@
+#!/bin/sh
+set -e
+case "$1" in
+    configure)
+	# iiimd runs as user iiim; only members of group iiim reach its socket
+	if ! getent group iiim >/dev/null; then
+		addgroup --quiet --system iiim
+	fi
+	if ! getent passwd iiim >/dev/null; then
+		adduser --quiet --system --ingroup iiim --home /var/lib/iiim \
+			--no-create-home --shell /usr/sbin/nologin \
+			--gecos "IIIMF server (iiimd-atok)" iiim
+	fi
+	# iiimd hard-codes /var/lib/iiim/le/atokx3/users/<user>/ (systemd's
+	# StateDirectory= makes them too, when the service starts)
+	for d in /var/lib/iiim /var/lib/iiim/le /var/lib/iiim/le/atokx3 /var/lib/iiim/le/atokx3/users; do
+		[ -d "$d" ] || install -d -o iiim -g iiim -m 755 "$d"
+	done
+	if ! LC_ALL=C locale -a 2>/dev/null | grep -qi '^ja_JP\.utf-\{0,1\}8$'; then
+		echo "uim-atok-iiimd: the ja_JP.UTF-8 locale, which iiimd runs in, is missing;" >&2
+		echo "  add it with  dpkg-reconfigure locales  and then  systemctl restart iiimd-atok" >&2
+	fi
+	if [ -e /etc/systemd/system/iiimd-atok.service ]; then
+		echo "uim-atok-iiimd: /etc/systemd/system/iiimd-atok.service (of install-system.sh)" >&2
+		echo "  is used in place of this package's unit while it is there; remove it" >&2
+		echo "  and run  systemctl daemon-reload  (README)." >&2
+	fi
+	echo "uim-atok-iiimd: users who use ATOK through iiimd must be in group iiim:" >&2
+	echo "  adduser USER iiim   (and log in again)" >&2
+	;;
+esac
+#DEBHELPER#
+exit 0

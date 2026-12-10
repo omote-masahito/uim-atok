@@ -1,0 +1,59 @@
+.\" Copyright (c) 2026 Masahito Omote
+.\" SPDX-License-Identifier: BSD-3-Clause
+.TH UIM-ATOK-TOOL 1 "2026-12-10" "uim-atok 0.9.0" "User Commands"
+.SH NAME
+uim-atok-tool \- open one of ATOK X3's own windows
+.SH SYNOPSIS
+.B uim-atok-tool
+.RB [ \-\-backend " direct|iiimd]"
+.RB [ \-\-gtk-fix " auto|on|off]"
+.RB [ \-\-palette-window " on|off]"
+.RB [ \-\-status-window " on|off]"
+.RB [ \-\-verbose ]
+.B property|regword|charpalette|palette
+.SH DESCRIPTION
+.B uim-atok-tool
+opens one of ATOK X3's own windows for the ATOK that uim-atok types with:
+.B property
+(ATOK's properties),
+.B regword
+(word registration),
+.B charpalette
+(the character palette) or
+.B palette
+(ATOK's palette for the applications on this X display).
+What is changed or registered there is in effect at once.
+The windows are X11 programs (GTK+ 2, i386); on Wayland they run through
+Xwayland.
+The command returns when the window has been closed.
+.PP
+It needs uim-atok-aux and ATOK X3's windows (atokx3-gui).
+The atok input method of uim starts it by itself for the palette and for
+ATOK's keys (Ctrl+F12, Ctrl+F7, Ctrl+F11).
+.SH OPTIONS
+Left out, each option is what
+.I ~/.uim
+sets for the atok input method (README).
+.TP
+.BR \-\-backend " direct|iiimd"
+Which ATOK: the direct helper's engine or iiimd's.
+.TP
+.BR \-\-gtk-fix " auto|on|off"
+Whether uim-atok-gtkfix.so is preloaded into ATOK's windows, which makes
+them lay out as with GTK+ 2.14.
+.B auto
+preloads it unless JustSystems' module for GTK+ 2.16 is installed.
+.TP
+.BR \-\-palette-window " on|off"
+.B off
+makes ATOK show no palette window (needs ATOK 20.0.3.0).
+.TP
+.BR \-\-status-window " on|off"
+.B on
+makes ATOK show its status in a small window at the text cursor (needs
+ATOK 20.0.3.0).
+.TP
+.B \-\-verbose
+Say what is done, on the standard error.
+.SH SEE ALSO
+.IR /usr/share/doc/uim-atok/README.md

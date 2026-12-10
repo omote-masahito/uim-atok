@@ -1,0 +1,71 @@
+#!/usr/bin/make -f
+# The i386 programs are built natively on i386, against Debian's im-sdk
+# 12.3.91 (fetched from snapshot.debian.org and checked by
+# tools/fetch-iiimf.sh; see LICENSE).  The arch-all packages are built
+# anywhere.
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
+
+IIIMF_ROOT = $(CURDIR)/build/iiimf/root
+OUT = $(CURDIR)/build/out
+# the packaged files use /usr where the hand install uses /usr/local
+TO_USR = sed -e 's|/usr/local/|/usr/|g'
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+	for d in helper-direct helper-iiimd aux; do $(MAKE) -C $$d clean; done
+	rm -rf build debian/uim-atok-iiimd.iiimd-atok.service
+
+override_dh_auto_build-arch:
+ifneq ($(DEB_HOST_ARCH),i386)
+	$(error the i386 programs are built for i386 only: on i386, or with dpkg-buildpackage -a i386)
+endif
+ifneq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
+	@# a cross build from amd64: the programs are built with "gcc -m32"
+	@# (gcc-multilib), and dh_strip and dh_dwz run i386's binutils
+	@command -v $(DEB_HOST_GNU_TYPE)-objcopy >/dev/null || \
+	  { echo "$(DEB_HOST_GNU_TYPE)-objcopy is missing: apt install binutils-$(DEB_HOST_GNU_TYPE) (README)" >&2; exit 1; }
+	@command -v gcc >/dev/null && echo 'int main(void){return 0;}' | gcc -m32 -x c -o /dev/null - 2>/dev/null || \
+	  { echo "gcc -m32 does not work: apt install gcc-multilib libc6-dev-i386 (README)" >&2; exit 1; }
+endif
+	tools/build-binaries.sh $(OUT)
+
+override_dh_auto_build-indep:
+
+override_dh_auto_test:
+
+override_dh_auto_install-arch:
+	install -D -m 755 $(OUT)/uim-atok-helper-direct debian/uim-atok-direct/usr/libexec/uim-atok-helper-direct
+	install -D -m 755 $(OUT)/uim-atok-helper-iiimd debian/uim-atok-iiimd/usr/libexec/uim-atok-helper-iiimd
+	install -D -m 755 $(OUT)/uim-atok-aux debian/uim-atok-aux/usr/libexec/uim-atok-aux
+	install -D -m 644 $(OUT)/uim-atok-gtkfix.so debian/uim-atok-aux/usr/lib/uim-atok/uim-atok-gtkfix.so
+	mkdir -p debian/tmp
+	$(TO_USR) systemd/iiimd-atok.service > debian/uim-atok-iiimd.iiimd-atok.service
+	! grep -n /usr/local debian/uim-atok-iiimd.iiimd-atok.service
+
+override_dh_auto_install-indep:
+	install -d debian/uim-atok/usr/share/uim debian/uim-atok/usr/bin debian/uim-atok/usr/share/uim-atok
+	$(TO_USR) scm/atok.scm > debian/uim-atok/usr/share/uim/atok.scm
+	$(TO_USR) tools/uim-atok-tool > debian/uim-atok/usr/bin/uim-atok-tool
+	chmod 755 debian/uim-atok/usr/bin/uim-atok-tool
+	install -m 755 tools/migrate-userdata.sh debian/uim-atok/usr/share/uim-atok/migrate-userdata.sh
+	install -D -m 755 tools/atokx3-install debian/atokx3-installer/usr/sbin/atokx3-install
+	install -D -m 644 tools/atokx3-media.sh debian/atokx3-installer/usr/share/atokx3-installer/atokx3-media.sh
+	! grep -n /usr/local debian/uim-atok/usr/share/uim/atok.scm debian/uim-atok/usr/bin/uim-atok-tool
+
+override_dh_installsystemd:
+	dh_installsystemd -puim-atok-iiimd --name=iiimd-atok
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(IIIMF_ROOT)/usr/lib
+
+override_dh_installdocs:
+	dh_installdocs README.md
+
+# CHANGELOG.md: the changes since the public release (changelog.gz;
+# debian/changelog is changelog.Debian.gz)
+override_dh_installchangelogs:
+	dh_installchangelogs CHANGELOG.md

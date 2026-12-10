@@ -1,0 +1,112 @@
+uim-atok
+========
+
+Copyright (c) 2026 Masahito Omote
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of authors nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+The above is the license of uim (the 3-clause BSD license), and applies to
+every file of this distribution except those listed below.
+
+aux/auxif.h declares the interface between an IIIMF client and an "X
+auxiliary object" as im-sdk defines it (iiimpAux.h of iiimxcf and iiimgcf),
+and helper-direct/iiimp.c writes and reads IIIMP messages as im-sdk's
+libiiimp documents them.  Both were written for this distribution and are
+under the license above; no file of im-sdk was copied into them.
+
+
+Files from im-sdk
+=================
+
+The files in helper-direct/iml/ (except its README) and helper-direct/include/
+are the IML library of im-sdk 12.3.91 (iiimf-12.3.91-svn2814; iiimsf/lib/iml
+and include/), the open source implementation of IIIMF.  They are not under
+the license above but under the notice they carry, which is reproduced at
+the end of this file:
+
+  helper-direct/iml/IMUtil.c, IMUtil.h, SunIM.c, SunIMConf.c, SunIMConf2.c,
+      SunIMMMan.c, SunIMSubr.c, SunIMSubr2.c
+  helper-direct/include/IMArg.h, IMProtocolStruct.h
+  helper-direct/include/iml/SunIM.h, SunIMCore.h, SunIMMMan.h, SunIMMthd.h,
+      SunIMPriv.h, SunIMProt.h, SunIMPub.h
+
+Four more files of the same origin carry no notice of their own, in im-sdk
+as well as here, and are distributed as part of im-sdk under the same terms:
+
+  helper-direct/iml/IMLSubr.c
+  helper-direct/include/IMCharSubsets.h
+  helper-direct/include/iml/SunIMLock.h, iml_fop.h
+
+Some of these files have been changed for uim-atok; helper-direct/iml/README
+lists the changes.  The changes are made available under the same terms as
+the files they are in.
+
+Building without ATOK X3's IIIMF (tools/fetch-iiimf.sh, tools/build-binaries.sh)
+uses the IIIMF client library and headers of Debian's im-sdk 12.3.91-6.5
+(the same iiimf-12.3.91-svn2814), fetched from snapshot.debian.org at build
+time; none of them is in this tree.  Debian distributed im-sdk in main, its
+debian/copyright stating that, apart from CSConv and iiimgcf (which uim-atok
+does not use), it is under the notice reproduced at the end of this file.
+
+  Copyright 1990-2001 Sun Microsystems, Inc. All Rights Reserved.
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the
+  "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish,
+  distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to
+  the following conditions: The above copyright notice and this
+  permission notice shall be included in all copies or substantial
+  portions of the Software.
+
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+  OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+  IN NO EVENT SHALL THE OPEN GROUP OR SUN MICROSYSTEMS, INC. BE LIABLE
+  FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+  CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH
+  THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE EVEN IF
+  ADVISED IN ADVANCE OF THE POSSIBILITY OF SUCH DAMAGES.
+
+
+  Except as contained in this notice, the names of The Open Group and/or
+  Sun Microsystems, Inc. shall not be used in advertising or otherwise to
+  promote the sale, use or other dealings in this Software without prior
+  written authorization from The Open Group and/or Sun Microsystems,
+  Inc., as applicable.
+
+
+  X Window System is a trademark of The Open Group
+
+  OSF/1, OSF/Motif and Motif are registered trademarks, and OSF, the OSF
+  logo, LBX, X Window System, and Xinerama are trademarks of the Open
+  Group. All other trademarks and registered trademarks mentioned herein
+  are the property of their respective owners. No right, title or
+  interest in or to any trademark, service mark, logo or trade name of
+  Sun Microsystems, Inc. or its licensors is granted.

@@ -1,0 +1,567 @@
+From fcfe976b184ee9d6230fb3f91170943292ab3e8e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 26 Nov 2026 20:49:30 +0900
+Subject: [PATCH] Tell an input method where the text cursor is
+
+An input method that shows its own windows can't place them at the
+text cursor: only the bridges know where it is, and libuim had no way
+to pass it. uim_place_context() tells that the input point moved but
+doesn't tell where.
+
+uim_set_cursor_location(uc, x, y, width, height) is added. The
+rectangle is in pixels of the screen (the root window of the X
+display). An input method gets it by setting its handler after
+register-im with im-set-cursor-location-handler!, as
+delay-activating-handler does, so the arguments of register-im and the
+existing input methods aren't changed. The input methods without the
+handler aren't called at all because the cursor moves often.
+
+The bridges that call it:
+
+* The GTK 3 immodule: on X11, when the client reports the cursor
+  location and at focus-in, with the scale of the window applied.
+* uim-xim: when the client sets the spot location, the focus window or
+  the client window, and at focus-in.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YWit9W71xbf3zCShspbzSK
+---
+ doc/COMPATIBILITY               |  39 +++++++++++
+ gtk3/immodule/gtk-im-uim.c      |  31 +++++++++
+ gtk3/immodule/gtk-im-uim.h      |   2 +
+ scm/im.scm                      |  15 +++-
+ test/Makefile.am                |   1 +
+ test/im/im-driver.c             |   7 ++
+ test/im/im-driver.rb            |   6 ++
+ test/im/test-cursor-location.rb | 119 ++++++++++++++++++++++++++++++++
+ test/test-im.scm                |   4 +-
+ test/test-lazy-load.scm         |   3 +-
+ uim/uim.c                       |  15 ++++
+ uim/uim.h                       |  24 +++++++
+ xim/xim.h                       |   1 +
+ xim/ximic.cpp                   |  41 +++++++++++
+ 14 files changed, 305 insertions(+), 3 deletions(-)
+ create mode 100644 test/im/test-cursor-location.rb
+
+diff --git a/doc/COMPATIBILITY b/doc/COMPATIBILITY
+index 387b0dbf..35323771 100644
+--- a/doc/COMPATIBILITY
++++ b/doc/COMPATIBILITY
+@@ -57,6 +57,45 @@ Each change consist of following fields. All fields are required.
+ 
+ The changes are described below in most recently updated order.
+ ------------------------------------------------------------------------------
++Summary: A bridge tells an input method where the text cursor is
++Affects: IM developers, Bridge developers
++Updates: C API, Scheme API
++Version: 2.0.1
++Revision:
++Date: 2026-11-26
++Modifier: Masahito Omote
++Related:
++URL:
++Changes:
++  (new) uim_set_cursor_location()
++  (new) cursor-location-handler
++  (new) im-set-cursor-location-handler!
++  (modified) im (record): cursor-location-handler is added
++  (modified) GTK 3 immodule, uim-xim
++Description:
++  An input method that shows its own windows, such as one that uses an
++  external conversion engine with its own candidate window, can place
++  them at the text cursor. The bridges call
++  uim_set_cursor_location(uc, x, y, width, height) whenever they know
++  that the cursor has moved. The rectangle is in pixels of the screen,
++  that is, in the coordinates of the root window of the X display that
++  the client is on. A bridge that can't tell the location on the
++  screen, such as one for a Wayland client, doesn't call it.
++
++  An input method gets it by setting its handler after register-im:
++  (im-set-cursor-location-handler! (retrieve-im NAME) HANDLER), where
++  HANDLER is (lambda (context x y width height) ...). The arguments of
++  register-im aren't changed. The input methods without the handler
++  aren't called at all, since the cursor moves often. The handler must
++  not commit a string nor update the preedit.
++
++  The GTK 3 immodule calls it on X11 when the client reports the
++  cursor location and at focus-in, with the scale of the window
++  applied. uim-xim calls it when the client sets the spot location, the
++  focus window or the client window and at focus-in. Its rectangle
++  ends at the baseline of the spot location; its height is known only
++  when the client gives a font set.
++------------------------------------------------------------------------------
+ Summary: An input method can receive a modifier key alone
+ Affects: IM developers
+ Updates: Scheme API
+diff --git a/gtk3/immodule/gtk-im-uim.c b/gtk3/immodule/gtk-im-uim.c
+index 70c2adf8..33ad3e18 100644
+--- a/gtk3/immodule/gtk-im-uim.c
++++ b/gtk3/immodule/gtk-im-uim.c
+@@ -1430,12 +1430,38 @@ im_uim_get_preedit_string(GtkIMContext *ic, gchar **str, PangoAttrList **attrs,
+     g_free(tmp);
+ }
+ 
++/* Tells the input method where the cursor is on the screen. That is
++ * known only on X11. */
++static void
++notify_cursor_location(IMUIMContext *uic)
++{
++#ifdef GDK_WINDOWING_X11
++  gint x, y, scale;
++  GdkRectangle *area = &uic->preedit_pos;
++
++  if (!uic->uc || !uic->win || !uic->preedit_pos_valid)
++    return;
++  if (!GDK_IS_X11_DISPLAY(gdk_window_get_display(uic->win)))
++    return;
++
++  gdk_window_get_origin(uic->win, &x, &y);
++  /* The coordinates of GDK are in the scaled pixels. */
++  scale = gdk_window_get_scale_factor(uic->win);
++  uim_set_cursor_location(uic->uc,
++                          (x + area->x) * scale,
++                          (y + area->y) * scale,
++                          area->width * scale,
++                          area->height * scale);
++#endif
++}
++
+ static void
+ im_uim_set_cursor_location(GtkIMContext *ic, GdkRectangle *area)
+ {
+   IMUIMContext *uic = IM_UIM_CONTEXT(ic);
+ 
+   uic->preedit_pos = *area;
++  uic->preedit_pos_valid = TRUE;
+   /* Clients may report the location while they handle
+    * "preedit-changed". So this checks the current preedit, not the
+    * one that the client knows. */
+@@ -1448,6 +1474,8 @@ im_uim_set_cursor_location(GtkIMContext *ic, GdkRectangle *area)
+ 
+   if (uic->cwin_is_active)
+     layout_candwin(uic);
++
++  notify_cursor_location(uic);
+ }
+ 
+ static void
+@@ -1483,6 +1511,8 @@ im_uim_focus_in(GtkIMContext *ic)
+     gtk_widget_show(GTK_WIDGET(uic->cwin));
+   }
+ 
++  /* The window may have moved since the cursor location was reported. */
++  notify_cursor_location(uic);
+   uim_focus_in_context(uic->uc);
+ }
+ 
+@@ -1623,6 +1653,7 @@ im_uim_init(IMUIMContext *uic)
+   uic->nr_psegs = 0;
+   uic->prev_preedit_len = 0;
+   uic->preedit_start_pos_valid = FALSE;
++  uic->preedit_pos_valid = FALSE;
+ 
+   uic->cwin = im_uim_create_cand_win_gtk();
+ #if IM_UIM_USE_TOPLEVEL
+diff --git a/gtk3/immodule/gtk-im-uim.h b/gtk3/immodule/gtk-im-uim.h
+index 45ef15e0..570b5c58 100644
+--- a/gtk3/immodule/gtk-im-uim.h
++++ b/gtk3/immodule/gtk-im-uim.h
+@@ -79,6 +79,8 @@ typedef struct _IMUIMContext {
+    * a commit because the next preedit starts after the committed text,
+    * not there. */
+   gboolean preedit_start_pos_valid;
++  /* FALSE until the client reports the cursor location (preedit_pos). */
++  gboolean preedit_pos_valid;
+ 
+   /* following two members are used when use_preedit == FALSE */
+   GtkWidget *preedit_window;
+diff --git a/scm/im.scm b/scm/im.scm
+index 3226783d..40b3ca6d 100644
+--- a/scm/im.scm
++++ b/scm/im.scm
+@@ -106,7 +106,11 @@
+    (list 'place-handler               list)
+    (list 'displace-handler            list)
+    (list 'module-name                 "")
+-   (list 'delay-activating-handler    #f)))
++   (list 'delay-activating-handler    #f)
++   ;; (lambda (context x y width height) ...): the text cursor of the
++   ;; client is at the rectangle on the screen. Set it with
++   ;; im-set-cursor-location-handler! after register-im.
++   (list 'cursor-location-handler     #f)))
+ 
+ (define im-custom-set-handler
+   (lambda (im)
+@@ -586,6 +590,15 @@
+   (lambda (uc)
+     (invoke-handler im-displace-handler uc)))
+ 
++;; The bridges call this whenever the text cursor moves. So the input
++;; methods without the handler aren't bothered at all.
++(define cursor-location-handler
++  (lambda (uc x y width height)
++    (let* ((c (im-retrieve-context uc))
++	   (im (and c (context-im c))))
++      (if (and im (im-cursor-location-handler im))
++	  (invoke-handler im-cursor-location-handler uc x y width height)))))
++
+ (define mode-handler
+   (lambda (uc mode)
+     (invoke-handler im-mode-handler uc mode)))
+diff --git a/test/Makefile.am b/test/Makefile.am
+index d3f38b77..ccf9c0b3 100644
+--- a/test/Makefile.am
++++ b/test/Makefile.am
+@@ -56,6 +56,7 @@ EXTRA_DIST = run.sh.in $(uim_tests) meson.build \
+ 	im/run.rb \
+ 	im/test-anthy.rb \
+ 	im/test-canna.rb \
++	im/test-cursor-location.rb \
+ 	im/test-elatin.rb \
+ 	im/test-google-cgiapi-jp.rb \
+ 	im/test-karukan.rb \
+diff --git a/test/im/im-driver.c b/test/im/im-driver.c
+index 77afb920..55c7b373 100644
+--- a/test/im/im-driver.c
++++ b/test/im/im-driver.c
+@@ -302,6 +302,13 @@ main(int argc, char **argv)
+       char *value = strchr(argument, ' ');
+       *value++ = '\0';
+       uim_prop_update_custom(uc, argument, value);
++    } else if (strcmp(line, "cursor") == 0) {
++      int x, y, width, height;
++      if (sscanf(argument, "%d %d %d %d", &x, &y, &width, &height) != 4) {
++        fprintf(stderr, "invalid cursor: %s\n", argument);
++        break;
++      }
++      uim_set_cursor_location(uc, x, y, width, height);
+     } else if (strcmp(line, "text") == 0) {
+       snprintf(text_before_cursor, sizeof(text_before_cursor), "%s", argument);
+     } else {
+diff --git a/test/im/im-driver.rb b/test/im/im-driver.rb
+index aa92d3f5..b5e42482 100644
+--- a/test/im/im-driver.rb
++++ b/test/im/im-driver.rb
+@@ -123,6 +123,12 @@ class IMDriver
+     run("custom #{name} #{value}")
+   end
+ 
++  # Tells the input method that the text cursor is at the rectangle on
++  # the screen as a bridge does.
++  def move_cursor(x, y, width, height)
++    run("cursor #{x} #{y} #{width} #{height}")
++  end
++
+   # Sets the text before the cursor that the input method acquires.
+   def text_before_cursor=(text)
+     run("text #{text}")
+diff --git a/test/im/test-cursor-location.rb b/test/im/test-cursor-location.rb
+new file mode 100644
+index 00000000..0e2da258
+--- /dev/null
++++ b/test/im/test-cursor-location.rb
+@@ -0,0 +1,119 @@
++# Copyright (c) 2026 uim Project https://github.com/uim/uim
++#
++# All rights reserved.
++#
++# Redistribution and use in source and binary forms, with or without
++# modification, are permitted provided that the following conditions
++# are met:
++#
++# 1. Redistributions of source code must retain the above copyright
++#    notice, this list of conditions and the following disclaimer.
++# 2. Redistributions in binary form must reproduce the above copyright
++#    notice, this list of conditions and the following disclaimer in the
++#    documentation and/or other materials provided with the distribution.
++# 3. Neither the name of authors nor the names of its contributors
++#    may be used to endorse or promote products derived from this software
++#    without specific prior written permission.
++#
++# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS ``AS
++# IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
++# THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
++# PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR
++# CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
++# EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
++# PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
++# OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
++# WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
++# OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
++# ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++
++require_relative "im-driver"
++
++# The input method for this test keeps the location of the text cursor
++# that its cursor location handler gets, and commits it at a key.
++class CursorLocationTest < Test::Unit::TestCase
++  def setup
++    @driver = IMDriver.new("cursor-location-test", <<~SCHEME)
++      (define cursor-location-test-location "none")
++      (define (cursor-location-test-init-handler id im arg)
++        (context-new id im))
++      (define (cursor-location-test-key-press-handler c key state)
++        (im-commit c cursor-location-test-location))
++      (define (cursor-location-test-key-release-handler c key state)
++        #f)
++      (define (cursor-location-test-cursor-location-handler c x y width height)
++        (set! cursor-location-test-location
++              (string-append (number->string x) " "
++                             (number->string y) " "
++                             (number->string width) " "
++                             (number->string height))))
++      (set! enabled-im-list (cons 'cursor-location-test enabled-im-list))
++      (register-im
++       'cursor-location-test
++       "*"
++       "UTF-8"
++       "cursor location"
++       "Commits the location of the text cursor"
++       #f
++       cursor-location-test-init-handler
++       #f
++       context-mode-handler
++       cursor-location-test-key-press-handler
++       cursor-location-test-key-release-handler
++       #f
++       #f
++       #f
++       context-prop-activate-handler
++       #f
++       #f
++       #f
++       #f
++       #f)
++      #{scheme}
++    SCHEME
++    begin
++      @driver.start
++      yield
++    ensure
++      @driver.stop
++    end
++  end
++
++  def scheme
++    ""
++  end
++
++  def test_no_handler
++    @driver.move_cursor(10, 20, 1, 16)
++    @driver.press("a")
++    assert_equal(["none"], @driver.commits)
++  end
++
++  class HandlerTest < self
++    def scheme
++      <<~SCHEME
++        (im-set-cursor-location-handler!
++         (retrieve-im 'cursor-location-test)
++         cursor-location-test-cursor-location-handler)
++      SCHEME
++    end
++
++    def test_location
++      @driver.move_cursor(10, 20, 1, 16)
++      @driver.press("a")
++      assert_equal(["10 20 1 16"], @driver.commits)
++    end
++
++    def test_latest
++      @driver.move_cursor(10, 20, 1, 16)
++      @driver.move_cursor(-5, 300, 0, 24)
++      @driver.press("a")
++      assert_equal(["-5 300 0 24"], @driver.commits)
++    end
++
++    def test_not_moved
++      @driver.press("a")
++      assert_equal(["none"], @driver.commits)
++    end
++  end
++end
+diff --git a/test/test-im.scm b/test/test-im.scm
+index 03ef66be..f131eb5e 100755
+--- a/test/test-im.scm
++++ b/test/test-im.scm
+@@ -159,7 +159,7 @@
+ (test-equal 'test-im
+ 	    (im-name (retrieve-im 'test-im)))
+ (test-false (im-module-name (retrieve-im 'test-im)))
+-(test-equal 22
++(test-equal 23
+ 	    (length (retrieve-im 'test-im)))
+ (im-set-module-name! (retrieve-im 'test-im) "foo")
+ (test-equal "foo"
+@@ -191,6 +191,7 @@
+ 	      #f
+ 	      #f
+ 	      #f
++	      #f
+ 	      #f)
+ 	    (retrieve-im 'test-im))
+ ;; subsequent registration that has different im-name will be
+@@ -222,6 +223,7 @@
+ 	      #f
+ 	      #f
+ 	      #f
++	      #f
+ 	      #f)
+ 	    (retrieve-im 'test-im2))
+ (test-end)
+diff --git a/test/test-lazy-load.scm b/test/test-lazy-load.scm
+index 98b5d6a1..b3c89cf3 100644
+--- a/test/test-lazy-load.scm
++++ b/test/test-lazy-load.scm
+@@ -197,7 +197,8 @@
+ 	      #f ;; place-handler
+ 	      #f ;; displace-handler
+ 	      "pyload"
+-	      #f) ;; delay-activating-handler
++	      #f ;; delay-activating-handler
++	      #f) ;; cursor-location-handler
+ 	    (retrieve-im 'py))
+ (im-set-init-handler! (retrieve-im 'py) init-handler)
+ 
+diff --git a/uim/uim.c b/uim/uim.c
+index 9e39dffd..5af6087c 100644
+--- a/uim/uim.c
++++ b/uim/uim.c
+@@ -343,6 +343,21 @@ uim_displace_context(uim_context uc)
+   UIM_CATCH_ERROR_END();
+ }
+ 
++void
++uim_set_cursor_location(uim_context uc, int x, int y, int width, int height)
++{
++  if (UIM_CATCH_ERROR_BEGIN())
++    return;
++
++  assert(uim_scm_gc_any_contextp());
++  assert(uc);
++
++  uim_scm_callf("cursor-location-handler", "piiii",
++                uc, x, y, width, height);
++
++  UIM_CATCH_ERROR_END();
++}
++
+ void
+ uim_set_preedit_cb(uim_context uc,
+ 		   void (*clear_cb)(void *ptr),
+diff --git a/uim/uim.h b/uim/uim.h
+index 1c4eb7e4..7114ea76 100644
+--- a/uim/uim.h
++++ b/uim/uim.h
+@@ -651,6 +651,30 @@ uim_place_context(uim_context uc);
+ void
+ uim_displace_context(uim_context uc);
+ 
++/**
++ * Notify input context of the location of the text cursor.
++ *
++ * A bridge calls this whenever it knows that the text cursor of the
++ * client has moved, so that an input method that shows its own windows
++ * can place them at the cursor. The location is a rectangle in pixels
++ * of the screen, that is, in the coordinates of the root window of the
++ * X display that the client is on. A bridge that can't tell the
++ * location on the screen, such as one for a Wayland client, doesn't
++ * call this.
++ *
++ * Only an input method that sets its cursor-location-handler is
++ * notified. The input context must not commit a string nor update the
++ * preedit.
++ *
++ * @param uc input context
++ * @param x horizontal position of the left edge of the cursor
++ * @param y vertical position of the top edge of the cursor
++ * @param width width of the cursor (it may be 0)
++ * @param height height of the cursor
++ */
++void
++uim_set_cursor_location(uim_context uc, int x, int y, int width, int height);
++
+ /**
+  * Set callback functions to be called when the preedit string changes.
+  * Preedit string is passed to applications by sequential calls of pushback_cb, between the calls of clear_cb and update_cb.
+diff --git a/xim/xim.h b/xim/xim.h
+index 6d995498..3007a364 100644
+--- a/xim/xim.h
++++ b/xim/xim.h
+@@ -305,6 +305,7 @@ private:
+     void send_key_event(XKeyEvent *k);
+     int lookup_style(unsigned long);
+     void set_ic_attr(C16, C8 *, int);
++    void notify_cursor_location();
+     void send_sync();
+     
+     Connection *mConn;
+diff --git a/xim/ximic.cpp b/xim/ximic.cpp
+index 558131f9..ecf3ec39 100644
+--- a/xim/ximic.cpp
++++ b/xim/ximic.cpp
+@@ -396,6 +396,8 @@ void XimIC::setFocus()
+ 
+     current_ic = this;
+     mIsActive = true;
++    // The window may have moved since the spot location was set.
++    notify_cursor_location();
+     m_kkContext->focusIn();
+ }
+ 
+@@ -555,6 +557,10 @@ void XimIC::set_ic_attr(C16 id, C8 *val, int len)
+     else
+ 	m_xatr.set_atr(id, val, mConn->byte_order());
+ 
++    if (id == ICA_SpotLocation || id == ICA_FocusWindow ||
++	id == ICA_ClientWindow)
++	notify_cursor_location();
++
+     if (mConvdisp)
+ 	mConvdisp->update_icxatr();
+     else {
+@@ -569,6 +575,41 @@ void XimIC::set_ic_attr(C16 id, C8 *val, int len)
+     }
+ }
+ 
++// Tells the input method where the text cursor is on the screen. The
++// spot location is where the next character is drawn, on the baseline.
++// Clients of the on-the-spot style may set it too.
++void XimIC::notify_cursor_location()
++{
++    Window w, child;
++    int x, y, ascent = 0, descent = 0;
++
++    if (!m_xatr.has_atr(ICA_SpotLocation))
++	return;
++    if (m_xatr.has_atr(ICA_FocusWindow))
++	w = m_xatr.focus_window;
++    else if (m_xatr.has_atr(ICA_ClientWindow))
++	w = m_xatr.client_window;
++    else
++	return;
++
++    if (!XTranslateCoordinates(XimServer::gDpy, w,
++			       DefaultRootWindow(XimServer::gDpy),
++			       m_xatr.spot_location.x, m_xatr.spot_location.y,
++			       &x, &y, &child))
++	return;
++
++    // The height of the text is known only by the font set.
++    if (m_xatr.font_set) {
++	XFontSetExtents *extents = XExtentsOfFontSet(m_xatr.font_set);
++	if (extents) {
++	    ascent = -extents->max_logical_extent.y;
++	    descent = extents->max_logical_extent.height - ascent;
++	}
++    }
++    uim_set_cursor_location(m_kkContext->getUC(),
++			    x, y - ascent, 0, ascent + descent);
++}
++
+ void XimIC::reset_ic()
+ {
+     TxPacket *t;
+-- 
+2.43.0
+

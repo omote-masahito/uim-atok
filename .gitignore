@@ -1,0 +1,20 @@
+# build outputs (tools/build-binaries.sh, make)
+/build/
+*.o
+/helper-direct/uim-atok-helper-direct
+/helper-iiimd/uim-atok-helper-iiimd
+/aux/uim-atok-aux
+/aux/uim-atok-gtkfix.so
+# Debian package build (dpkg-buildpackage)
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper.log
+/debian/tmp/
+/debian/uim-atok/
+/debian/uim-atok-direct/
+/debian/uim-atok-iiimd/
+/debian/uim-atok-aux/
+/debian/atokx3-installer/
+/debian/uim-atok-iiimd.iiimd-atok.service

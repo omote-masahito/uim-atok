@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+case "$1" in
+    configure)
+	if command -v uim-module-manager >/dev/null 2>&1; then
+		uim-module-manager --register atok --path /var/lib/uim
+	fi
+	;;
+esac
+#DEBHELPER#
+exit 0

@@ -1,0 +1,99 @@
+.\" Copyright (c) 2026 Masahito Omote
+.\" SPDX-License-Identifier: BSD-3-Clause
+.TH ATOKX3-INSTALL 8 "2026-12-10" "uim-atok 0.9.0" "System Administration"
+.SH NAME
+atokx3-install \- make Debian packages of ATOK X3 for Linux out of its media
+.SH SYNOPSIS
+.B atokx3-install
+.RB [ \-\-update
+.IR PATH ]
+.RB [ \-\-gtk216
+.IR PATH ]
+.RB [ \-\-all ]
+.RB [ \-\-downgrade ]
+.I MEDIA
+.br
+.B atokx3-install \-\-build-only
+.RB [ \-\-output
+.IR DIR ]
+.RB [ \-\-update
+.IR PATH ]
+.RB [ \-\-gtk216
+.IR PATH ]
+.I MEDIA
+.br
+.B atokx3-install \-\-remove-repository
+.SH DESCRIPTION
+.B atokx3-install
+makes Debian packages (i386) of ATOK X3 for Linux out of the tarballs on
+its media:
+.B atokx3
+(the language engine, dictionaries and settings),
+.B atokx3-gui
+(ATOK's own windows and help),
+.B atokx3-iiimf-client
+(the IIIMF client libraries of the media) and
+.B atokx3-iiimf-server
+(iiimd of the media).
+It fetches libpangox-1.0-0 of Debian 11 as well, which ATOK's windows are
+linked with, and checks it against its SHA-256.
+No file of ATOK X3 or IIIMF is changed.
+.PP
+Unless
+.B \-\-build-only
+is given, the packages are put into a local apt repository,
+.IR /var/lib/atokx3-installer/repo ,
+listed in
+.IR /etc/apt/sources.list.d/atokx3-installer.sources ,
+so that apt finds them as dependencies of uim-atok's packages.
+Then
+.B atokx3
+is installed, together with those of the packages that are installed
+already.
+The i386 architecture is added to dpkg if it is missing.
+.PP
+.I MEDIA
+is the top directory of the ATOK X3 media (e.g.
+.IR /media/cdrom ),
+or a directory holding its tarballs.
+.SH OPTIONS
+.TP
+.BI \-\-update " PATH"
+JustSystems' update module for ATOK X3 (atokx3up2.tar.gz, the
+atokxup-20*i386*tar*gz in it, or a directory holding either).
+Its ATOK part goes into atokx3 and atokx3-gui; its IIIMF part is not used.
+.TP
+.BI \-\-gtk216 " PATH"
+JustSystems' module for GTK+ 2.16 (atokx3gtk216.tar.gz, or a directory
+holding it): its jsgtkext.so goes into atokx3-gui.
+.TP
+.B \-\-all
+Install all four packages and libpangox.
+.TP
+.B \-\-downgrade
+Install the packages even when the atokx3 installed is newer than the one
+made now (e.g. it was made with
+.B \-\-update
+or
+.BR \-\-gtk216 ,
+and is now made without).
+.TP
+.B \-\-build-only
+Only make the packages, into the directory given with
+.B \-\-output
+(default: the current one).
+Nothing on the system is changed, and root is not needed.
+.TP
+.B \-\-remove-repository
+Remove the local repository and its apt source.
+The packages installed from it stay installed.
+.SH ENVIRONMENT
+.TP
+.B ATOKX3_ALLOW_REMOVE=1
+Install even if apt would remove other packages to do so.
+.SH NOTES
+The packages hold software that JustSystems licenses to the owner of the
+media: they are for that computer and must not be given to anyone else.
+.SH SEE ALSO
+.BR apt (8),
+.IR /usr/share/doc/uim-atok/README.md
