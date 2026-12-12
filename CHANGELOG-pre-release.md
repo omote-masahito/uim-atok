@@ -5,7 +5,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 
 ## 0.6.0
 
-- deb パッケージにした（�README の「deb パッケージで入れる」）：`uim-atok`、`uim-atok-direct`、`uim-atok-iiimd`、`uim-atok-aux`、
+- deb パッケージにした（[deb パッケージで入れる](docs/deb.md)）：`uim-atok`、`uim-atok-direct`、`uim-atok-iiimd`、`uim-atok-aux`、
   `atokx3-installer`（`debian/`）。
 - `atokx3-install`：ATOK X3 のメディアから ATOK X3 と IIIMF のパッケージ（`atokx3`、`atokx3-gui`、`atokx3-iiimf-client`、
   `atokx3-iiimf-server`）を作り、ローカルの apt リポジトリに置いて入れる。`--build-only` なら作るだけ。
@@ -17,7 +17,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
   direct 方式のエンジンにも読ませていた（害は無いが、要らない）。
 - helper、`uim-atok-aux` のビルドが `CPPFLAGS` と `LDFLAGS` を使うようにした（パッケージの hardening のため）。
 - man ページ（`atokx3-install`、`uim-atok-tool`）。
-- パッケージは amd64 の Debian 13 からのクロスビルド（`dpkg-buildpackage -a i386`）でも作れる（�README の「ATOK X3 なしでのビルド」）。
+- パッケージは amd64 の Debian 13 からのクロスビルド（`dpkg-buildpackage -a i386`）でも作れる（[ATOK X3 なしでのビルド](docs/build.md)）。
 - uim-atok のパッケージを先に `dpkg -i` して設定が見送られていても、`atokx3-install` が ATOK X3 のパッケージと一緒に設定する。
   `atokx3-installer` の postinst は、次に `atokx3-install` を実行するよう表示する。`uim-atok` は `Multi-Arch: foreign`
   （i386 のパッケージからの Recommends を満たすため）。
@@ -25,7 +25,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 
 ## 0.5.5
 
-- ATOK X3 なしでビルドできるようにした（�README の「ATOK X3 なしでのビルド」）：`tools/fetch-iiimf.sh`（Debian の im-sdk 12.3.91 を取って展開）、
+- ATOK X3 なしでビルドできるようにした（[ATOK X3 なしでのビルド](docs/build.md)）：`tools/fetch-iiimf.sh`（Debian の im-sdk 12.3.91 を取って展開）、
   `tools/build-binaries.sh`、GitHub Actions の `.github/workflows/build.yml`、`.gitignore`。
 - iiimd 方式の helper と `uim-atok-aux` が、ビルドに使った IIIMF の場所を RUNPATH として持たないようにした（`-rpath` を `-rpath-link` に）。
   実行時は i386 の標準の場所（`/usr/lib`）から ATOK X3 の IIIMF を読みます。
@@ -36,14 +36,14 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 ## 0.5.4
 
 - `install-system.sh --gtk216 パス`：ジャストシステムの GTK+ 2.16 対応モジュール（`atokx3gtk216.tar.gz`）を入れる（指定したときだけ）。
-  中身が GTK+ 2.16 対応の `jsgtkext.so` 1 個でなければ中止する（�README の「ATOK X3 の更新モジュール」）。
+  中身が GTK+ 2.16 対応の `jsgtkext.so` 1 個でなければ中止する（[ATOK X3 の更新モジュール](docs/updates.md)）。
 - helper、エンジン、`atok.scm` は 0.5.3 と同じ（版の表示だけ変わった）。
 
 ## 0.5.3
 
 - `install-system.sh --update パス`：アップデートモジュールの場所を TARBALL_DIR とは別に指定する（メディアの CD を渡すときなど）。
   TARBALL_DIR なしで使うと、入っている ATOK X3 にアップデートモジュールだけを入れる。
-- uim の候補ウィンドウの注釈で、単漢字情報を詰めた（桁をそろえる空白、値の無い行、空行を取り、辞書の名前を最後に。�README の「ATOK パレット」の注釈の項）。
+- uim の候補ウィンドウの注釈で、単漢字情報を詰めた（桁をそろえる空白、値の無い行、空行を取り、辞書の名前を最後に。[ATOK パレット](docs/palette.md)の注釈の項）。
   uim の注釈の窓が固定の大きさのため、下が切れて見えていた。
 - 注釈に、辞書の属性付きのタグ（「異体字：<A href="亞">亞」のようなリンク）が残っていたのを取るようにした（0.4.5 から）。
 - 両方の helper とエンジンが変わった。`atok.scm` は 0.5.2 と同じ。
@@ -54,7 +54,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 - `install-system.sh`：
   - iiimd は、接続の相手を確かめるもの（メディアの js1）だけを入れる。更新モジュールの js3 は飛ばし、それしか無ければ中止する。
     入っている `/usr/bin/iiimd` が js3 なら警告する。
-  - ジャストシステムのアップデートモジュール（`atokx3up2.tar.gz`、または中の `atokxup-20*.i386.tar.gz`）があれば、その ATOK の部分を入れる（�README の「ATOK X3 の更新モジュール」）。
+  - ジャストシステムのアップデートモジュール（`atokx3up2.tar.gz`、または中の `atokxup-20*.i386.tar.gz`）があれば、その ATOK の部分を入れる（[ATOK X3 の更新モジュール](docs/updates.md)）。
   - 同じ名前の tarball が複数あるとき、置いてあるディレクトリではなくファイル名の版で選ぶようにした（0.5.1 までは、パス全体で比べていた）。
   - オプションの書き方をそろえた。`--aux` は値を取らず、libpangox の入れ方は `--pangox binary|build`。
     値を取るオプションはどれも `--opt 値` と `--opt=値` のどちらでも書ける。`--aux=build` などの古い書き方も使える。
@@ -64,7 +64,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 
 ## 0.5.1
 
-- ATOK 自身の解説と同音語用例の窓、縦型表示の ATOK パレットが、GTK+ 2.15 以降でも正しく出るようにした（�README の「解説と同音語用例の窓」）。
+- ATOK 自身の解説と同音語用例の窓、縦型表示の ATOK パレットが、GTK+ 2.15 以降でも正しく出るようにした（[解説と同音語用例の窓](docs/windows.md)）。
   ATOK の窓のプログラムに `uim-atok-gtkfix.so` を `LD_PRELOAD` で読ませます。ATOK のファイルは書き換えません。
   原因は GTK+ 2.15 の GtkBox の変更で、ジャストシステムの GTK+ 2.16 対応モジュールでも直ります。
 - 設定 `atok-gtk-fix`（既定 `'auto`：対応モジュールが入っていなければ読ませる。`#t`：いつも。`#f`：読ませない）と、`uim-atok-tool --gtk-fix`。
@@ -73,7 +73,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 
 ## 0.5.0
 
-- ATOK パレットが出ている入力欄で、ATOK 自身の候補ウィンドウを入力位置に出せるようにした（�README の「ATOK 自身の窓」）。
+- ATOK パレットが出ている入力欄で、ATOK 自身の候補ウィンドウを入力位置に出せるようにした（[ATOK 自身の窓](docs/windows.md)）。
   uim にパッチを当てる必要があります（`uim-patch/`。GTK+ 3 の入力モジュールと uim-xim、X のとき）。改造していない uim では 0.4.5 と同じです。
 - 設定 `atok-native-windows?`（既定 `'candidates`：候補ウィンドウだけ。`#t`：同音語用例と解説も。`#f`：0.4.5 と同じ）。
 - helper の要求に入力位置（` @ X Y 幅 高さ 種類`）と `spot`、応答に `atokwin`、`hello` に `spot` を加えた。中継に `RELAY_SPOT`（版 2）。
@@ -84,7 +84,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 ## 0.4.5
 
 - ATOK パレットが出ている入力欄で、ATOK の同音語用例（End）、解説（単漢字情報）、ATOK の注記（「《今日の日付》」など）を、
-  uim の候補の注釈として出すようにした。uim の候補ウィンドウが、選んでいる候補の注釈を横に出します（�README の「ATOK パレット」）。
+  uim の候補の注釈として出すようにした。uim の候補ウィンドウが、選んでいる候補の注釈を横に出します（[ATOK パレット](docs/palette.md)）。
 - 解説を出すために、ATOK の補助オブジェクトが ATOK に尋ねていたことを、helper（direct 方式ではエンジン）がするようにした。
 - helper の応答の cand に notes を加えた。`atok.scm` が変わったので、0.4.4 から更新したあとは `install-user.sh` が要ります。
   `atok.scm` と helper の片方だけが古くても動きます（注釈が出ないだけです）。
@@ -93,7 +93,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 
 - ATOK パレットが出ている入力欄で、ATOK 自身の候補ウィンドウが画面の左上に出ていたのを直した（実機での報告）。
   helper（direct 方式ではエンジン）がその中身を読み取り、0.4.2 までと同じく uim の候補ウィンドウで入力位置に出す。
-  その横に出ていた同音語用例と解説のウィンドウ（表示も崩れていた）は出さない（�README の「ATOK パレット」）。
+  その横に出ていた同音語用例と解説のウィンドウ（表示も崩れていた）は出さない（[ATOK パレット](docs/palette.md)）。
 - 0.4.3 では、Space を続けて押すと ATOK 自身の候補ウィンドウの追随が遅れたり 1 つ飛んだりしていた（実機での報告）。
   0.4.4 では uim の候補ウィンドウになり、キーごとの helper の応答で書き換わります
   （Xvfb では Space を 60 ms ごとに押しても追随しました。ATOK 自身の候補ウィンドウが遅れた原因は調べていません）。
@@ -105,7 +105,7 @@ GitHub で公開する前に、手元で版を重ねた開発版の記録です�
 
 - ATOK パレット（ATOK のツールバー）を、ATOK を使う入力欄にフォーカスがある間、出すようにした（実機での要望）。
   0.4.2 までは、ATOK のウィンドウを開いている間だけ、`uim-atok-aux` 自身の入力コンテキストの状態で出ていました。
-  パレットはフォーカスのある入力欄の状態を示し、［ATOK］ボタンやメニューの操作はその入力欄に効きます（�README の「ATOK パレット」）。
+  パレットはフォーカスのある入力欄の状態を示し、［ATOK］ボタンやメニューの操作はその入力欄に効きます（[ATOK パレット](docs/palette.md)）。
   `uim-atok-aux` に palette モード（X ディスプレイごとに 1 個常駐）、helper とエンジンにその中継（`relay/auxrelay.h`）を加えた。
   `~/.uim` の `atok-palette?` で切れます。
 - パレットが出ているときは、Ctrl+F12 / F7 / F11 とツールバーのメニュー（ATOK が ON のとき）を ATOK に渡し、ATOK 自身がウィンドウを開く。
@@ -274,7 +274,7 @@ ATOK X3 と iiimd の実物で確認し、見つかった点を直した版で�
 - サンドボックスから `~/.iiim` の許可を外した。同梱のライブラリはそこに何も書かない。
 - iiimd を `-nodaemon` で起動するようにした（`-d` はデバッグモードだった）。
   出力を捨てる設定も外した。
-- 文�README の「セキュリティ」を、実物で確かめた内容に改めた。
+- [セキュリティ](docs/security.md)を、実物で確かめた内容に改めた。
 
 ## 0.1.3
 

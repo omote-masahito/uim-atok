@@ -633,6 +633,9 @@ fi
 install -D -m 644 "$TOP/scm/atok.scm" /usr/local/share/uim-atok/atok.scm
 install -D -m 755 "$TOP/tools/migrate-userdata.sh" /usr/local/share/uim-atok/migrate-userdata.sh
 install -D -m 644 "$TOP/README.md" /usr/local/share/doc/uim-atok/README.md
+install -m 644 "$TOP/CHANGELOG.md" "$TOP/CHANGELOG-pre-release.md" /usr/local/share/doc/uim-atok/
+install -d -m 755 /usr/local/share/doc/uim-atok/docs
+install -m 644 "$TOP"/docs/*.md /usr/local/share/doc/uim-atok/docs/
 install -D -m 644 "$TOP/LICENSE" /usr/local/share/doc/uim-atok/LICENSE
 
 # iiimd: the media's checks who connects; the update modules' does not
