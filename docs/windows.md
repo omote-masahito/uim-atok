@@ -40,8 +40,7 @@ gnome-extensions enable uim-atok@omote-masahito.github.io     # ユーザーご�
   `(PID X Y 倍率)`。窓のサーフェスの左上（Xwayland の座標）と、窓の 1000 画素が Xwayland の何画素かです。窓の題名や内容、入力は見ません。
 - 拡張が無い、または止めているときは、`#f` と同じ（uim の候補ウィンドウ）です。
 - 変換中に窓を動かすと、ATOK の窓は次のキーで追いつきます。
-- `xwayland-native-scaling` を使っていると、ATOK パレットとボタンの絵は小さく出ます（GTK+ 2 のプログラムは倍率を知らないため）。
-  文字と解説の窓は `Xft.dpi` に合わせて大きくなります。位置は合います。
+- `xwayland-native-scaling` を使っているとき、ATOK の窓と ATOK パレットは `Xft.dpi` に合わせて大きくなります（下の「窓の大きさ」）。
 
 確かめたこと（headless の GNOME Shell 48.7、direct 方式、`test/gtkview.c`。gedit は 1 倍と 1.25 倍だけ）：
 倍率 1、2、1.25（`scale-monitor-framebuffer`）、1.25 と 1.5（`xwayland-native-scaling` も）で、
@@ -109,7 +108,18 @@ GTK+ 2.14 までの GtkVBox・GtkHBox と同じ意味になります。ATOK の�
 ATOK はこの窓を、文字の大きさに関係なく幅 400、高さは最大 440 画素で作ります。文字は `Xft.dpi` に合わせて大きくなるので、
 GNOME の表示の倍率と `xwayland-native-scaling` で 192 dpi になると、解説の下の方が隠れます。
 `uim-atok-gtkfix.so` は、窓のプログラム（`BasicAux`）が渡すこの 2 つの数に dpi / 96 を掛け、画面からはみ出さないように置き直します。
+高さの上限はさらに 1.4 倍にし（今のフォントは行が高いため）、余った分は縮めます。
+ATOK パレットやボタンは小さな絵（XPM）でできていて、窓の大きさも絵の大きさで決まるので、絵を読むときに同じ倍率で拡大します。
 96 dpi 以下では何も変えません。`atok-gtk-fix` を `#f` にすると、これも止まります。
+
+### 「次ページへ」のあとで窓が落ちる・乱れる
+
+解説が窓に入りきらないとき、End（［End］:次ページへ）を押すと、ATOK は GtkScrolledWindow の `scroll_child` シグナルを引数 2 個で送ります。
+GTK+ 2.24 のこのシグナルは戻り値（gboolean）を持ち、その置き場所も引数で受け取ります。ATOK は渡さないので、
+スタックに残っていた値の指す所に 1 が書かれ、候補ウィンドウのデータが壊れて、少しあとで `BasicAux` が落ちていました
+（ATOK の窓が消え、uim の候補ウィンドウが重なって出る）。`uim-atok-gtkfix.so` が置き場所を渡します。
+
+End で「同音語用例」に切り替えると、その後の変換でも同音語用例が出ます。これは ATOK の動作です。もう一度 End を押すと解説に戻ります。
 
 ### `Failed to load module` のメッセージ
 
@@ -119,6 +129,8 @@ GNOME は、すべての GTK+ のプログラムに追加のモジュール（�
 Debian 13 には GTK+ 2 用の `canberra-gtk-module` がもうありません。
 `uim-atok-gtkfix.so` は、入っていないモジュールの名前だけをこの一覧から外します。入っているものは読まれます
 （スクリーンリーダーを ATOK の窓で使うなら `libatk-adaptor:i386` を入れてください。試していません）。
+パレットをドラッグしたときの `Can't confine to grabbed window` と、文字パレットの `attempt to allocate widget with width -5` も、
+動作に影響しないので出ないようにしています。
 
 ## 仕組み
 

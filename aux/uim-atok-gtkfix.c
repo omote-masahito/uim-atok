@@ -39,8 +39,12 @@
  * (Xft.dpi; 192 with xwayland-native-scaling on a scaled GNOME), the window
  * does not.  So the two numbers are multiplied by the resolution / 96 here,
  * and the window is kept on the screen.  Nothing changes up to 96 dpi.
+ * The pictures that the palette and the buttons are made of are enlarged too.
  *
- * The last part is about messages only.  GNOME (the XSETTINGS property
+ * "Next page" of the notes window overwrote memory with GTK+ 2.24: see
+ * gtk_signal_emit_by_name().
+ *
+ * The rest is about messages only.  GNOME (the XSETTINGS property
  * Gtk/Modules, or GTK_MODULES) names modules for every GTK+ program to load:
  * canberra-gtk-module, and gail and atk-bridge for accessibility.  GTK+ 2 for
  * i386 may not have them (Debian 13 has no canberra-gtk-module for GTK+ 2),
@@ -49,6 +53,7 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,13 +155,27 @@ void *gtk_type_class(GType type)
 
 #define NOTE_WIDTH 400              /* what BasicAux asks for */
 #define NOTE_MAX_HEIGHT 440
+#ifndef NOTE_ROOM
+#define NOTE_ROOM 1.4               /* the fonts of today have taller lines */
+#endif
 #define BASICAUX "jp.co.justsystem.atokx3.BasicAux"  /* its argv[0], as dladdr() tells it */
 
 static void (*real_resize)(void *, int, int);
 static void (*real_move)(void *, int, int);
 
 /* a notes window: where ATOK wants it, and its size here */
-static struct note { void *win; int x, y, moved, w, h; } notes[4];
+static struct note {
+    void *win;
+    int x, y, moved, w, h;
+    int *text;                      /* the GtkDrawingArea of the text, NULL once it is destroyed */
+    int text_h;                     /* and the height ATOK gives it */
+    unsigned timer;
+} notes[4];
+
+/* fields of GtkWidget, in ints (i386) */
+#define ALLOC_W 11
+#define ALLOC_H 12
+#define PARENT 14
 static struct { void *win; int x; } cand;   /* the last other window moved: the candidates */
 
 static struct note *note_of(void *win, int add)
@@ -204,6 +223,30 @@ static void place(struct note *n)
     real_move(n->win, x < 0 ? 0 : x, y < 0 ? 0 : y);
 }
 
+/* How much higher than the text the place for it is (less: negative); the
+ * place is GtkJViewport, which has a frame of 2 pixels.  0 if unknown. */
+static int spare_height(struct note *n)
+{
+    int *port = n->text ? (int *)n->text[PARENT] : NULL;
+    if (!port || port[ALLOC_H] <= 4 || n->text_h <= 0) return 0;
+    return port[ALLOC_H] - 4 - n->text_h;
+}
+
+/* ATOK asks for the most height when the text did not fit the window as it
+ * was, and does not always look again.  The rest is cut off here. */
+static int shrink(void *data)
+{
+    struct note *n = data;
+    int spare = spare_height(n);
+    n->timer = 0;
+    if (spare > 0 && spare < n->h && ((int *)n->win)[ALLOC_H] == n->h) {
+        n->h -= spare;
+        real_resize(n->win, n->w, n->h);
+        place(n);
+    }
+    return 0;
+}
+
 void gtk_window_resize(void *win, int width, int height)
 {
     struct note *n;
@@ -223,12 +266,33 @@ void gtk_window_resize(void *win, int width, int height)
     /* NOTE_MAX_HEIGHT when the text does not fit the window as it is, else
      * the height of the text, which has grown already (it is more than
      * NOTE_MAX_HEIGHT once the window is) */
-    max = (int)(NOTE_MAX_HEIGHT * s);
+    max = (int)(NOTE_MAX_HEIGHT * s * NOTE_ROOM);
     n->h = height == NOTE_MAX_HEIGHT || height > max ? max : height;
     if (n->w > sw) n->w = sw;
     if (n->h > sh) n->h = sh;
     real_resize(win, n->w, n->h);
     place(n);
+    if (!n->timer) {
+        unsigned (*add)(unsigned, int (*)(void *), void *) =
+            (unsigned (*)(unsigned, int (*)(void *), void *))dlsym(RTLD_DEFAULT, "g_timeout_add");
+        if (add) n->timer = add(50, shrink, n);
+    }
+}
+
+/* the height of the text of a notes window, as BasicAux sets it */
+static void note_text(void *widget, int height)
+{
+    void *(*get_toplevel)(void *) = (void *(*)(void *))dlsym(RTLD_DEFAULT, "gtk_widget_get_toplevel");
+    void (*weak)(void *, void **) = (void (*)(void *, void **))dlsym(RTLD_DEFAULT, "g_object_add_weak_pointer");
+    void (*unweak)(void *, void **) = (void (*)(void *, void **))dlsym(RTLD_DEFAULT, "g_object_remove_weak_pointer");
+    struct note *n = get_toplevel && weak && unweak ? note_of(get_toplevel(widget), 0) : NULL;
+    if (!n) return;
+    if (n->text != widget) {
+        if (n->text) unweak(n->text, (void **)&n->text);
+        n->text = widget;
+        weak(widget, (void **)&n->text);
+    }
+    n->text_h = height;
 }
 
 void gtk_window_move(void *win, int x, int y)
@@ -331,4 +395,197 @@ __attribute__((constructor)) static void modules_in_environment(void)
         setenv("GTK_MODULES", present, 1);
         free(present);
     }
+}
+
+/* ---- the pictures ---- */
+
+/* ATOK's windows, its palette most of all, are made of small pictures (XPM)
+ * and take their sizes from them.  With fonts of a high resolution they are
+ * enlarged here as they are loaded. */
+#define GDK_INTERP_NEAREST 0
+#define GDK_INTERP_BILINEAR 2
+
+static double fonts_scale(void)
+{
+    static double scale;
+    double (*resolution)(void *) = (double (*)(void *))dlsym(RTLD_DEFAULT, "gdk_screen_get_resolution");
+    void *(*get_default)(void) = (void *(*)(void))dlsym(RTLD_DEFAULT, "gdk_screen_get_default");
+    void *(*settings)(void) = (void *(*)(void))dlsym(RTLD_DEFAULT, "gtk_settings_get_default");
+    void *screen;
+
+    if (scale) return scale;
+    if (!resolution || !get_default || !settings || !(screen = get_default())) return 1;
+    settings();                     /* reads the resolution of the XSETTINGS */
+    scale = resolution(screen) / 96;
+    if (scale < 1.2) scale = 1;
+    if (scale > 4) scale = 4;
+    return scale;
+}
+
+static void *enlarged(void *pixbuf)
+{
+    int (*get_width)(void *) = (int (*)(void *))dlsym(RTLD_DEFAULT, "gdk_pixbuf_get_width");
+    int (*get_height)(void *) = (int (*)(void *))dlsym(RTLD_DEFAULT, "gdk_pixbuf_get_height");
+    void *(*resize)(void *, int, int, int) =
+        (void *(*)(void *, int, int, int))dlsym(RTLD_DEFAULT, "gdk_pixbuf_scale_simple");
+    void (*unref)(void *) = (void (*)(void *))dlsym(RTLD_DEFAULT, "g_object_unref");
+    double s = fonts_scale();
+    void *large;
+
+    if (!pixbuf || s <= 1 || !get_width || !get_height || !resize || !unref) return pixbuf;
+    large = resize(pixbuf, (int)(get_width(pixbuf) * s + 0.5), (int)(get_height(pixbuf) * s + 0.5),
+                   s == (int)s ? GDK_INTERP_NEAREST : GDK_INTERP_BILINEAR);
+    if (!large) return pixbuf;
+    unref(pixbuf);
+    return large;
+}
+
+/* is ADDR in one of ATOK's windows' programs or jsgtkext.so? */
+static int from_atok(void *addr)
+{
+    Dl_info di;
+    const char *slash, *name;
+    if (!dladdr(addr, &di) || !di.dli_fname) return 0;
+    slash = strrchr(di.dli_fname, '/');
+    name = slash ? slash + 1 : di.dli_fname;
+    return strcmp(name, "jsgtkext.so") == 0 || strncmp(name, "jp.co.justsystem.atokx3.", 24) == 0;
+}
+
+void *gdk_pixbuf_new_from_xpm_data(const char **data)
+{
+    static void *(*real)(const char **);
+    void *pixbuf;
+    if (!real) real = (void *(*)(const char **))dlsym(RTLD_NEXT, "gdk_pixbuf_new_from_xpm_data");
+    pixbuf = real ? real(data) : NULL;
+    return from_atok(__builtin_return_address(0)) ? enlarged(pixbuf) : pixbuf;
+}
+
+/* A function of jsgtkext.so, which ATOK's windows load with dlopen(). */
+static void *jsgtkext_function(const char *name)
+{
+    void *h = dlopen("/opt/atokx3/lib/client/jsgtkext.so", RTLD_LAZY | RTLD_NOLOAD);
+    void *fn = h ? dlsym(h, name) : NULL;
+    if (h) dlclose(h);
+    return fn;
+}
+
+/* As observed: GtkJPixmap, jsgtkext.so's widget for a picture, takes its size
+ * from the XPM's text, into its requisition and again into two ints of its
+ * own, and loads the picture when it is drawn.  Both are to be the size of
+ * the enlarged picture.  All the functions that set a picture end up here. */
+#define REQUISITION 7               /* GtkWidget's requisition, in ints (i386) */
+#define JPIXMAP_SIZE 24             /* GtkJPixmap's own */
+
+/* FLAG has always been 1; X, Y: -1, not given */
+void gtk_jpixmap_set_xpmdata_with_offset(int *pixmap, void *data, int flag, int x, int y)
+{
+    static void (*real)(int *, void *, int, int, int);
+    double s = fonts_scale();
+    int i;
+
+    if (!real) real = (void (*)(int *, void *, int, int, int))jsgtkext_function("gtk_jpixmap_set_xpmdata_with_offset");
+    if (!real) return;
+    if (s <= 1) {
+        real(pixmap, data, flag, x, y);
+        return;
+    }
+    real(pixmap, data, flag, x > 0 ? (int)(x * s) : x, y > 0 ? (int)(y * s) : y);
+    if (pixmap[JPIXMAP_SIZE] != pixmap[REQUISITION] || pixmap[JPIXMAP_SIZE + 1] != pixmap[REQUISITION + 1]) return;
+    for (i = 0; i < 2; i++) {
+        if (pixmap[REQUISITION + i] <= 0) continue;
+        pixmap[REQUISITION + i] = (int)(pixmap[REQUISITION + i] * s + 0.5);
+        pixmap[JPIXMAP_SIZE + i] = pixmap[REQUISITION + i];
+    }
+}
+
+/* BasicAux's space between things: empty labels of a size */
+void gtk_widget_set_usize(void *widget, int width, int height)
+{
+    static void (*real)(void *, int, int);
+    static const char *(*type_name)(void *);
+    double s;
+
+    if (!real) {
+        real = (void (*)(void *, int, int))dlsym(RTLD_NEXT, "gtk_widget_set_usize");
+        type_name = (const char *(*)(void *))dlsym(RTLD_DEFAULT, "g_type_name_from_instance");
+    }
+    if (!real) return;
+    if (type_name && from_file(__builtin_return_address(0), BASICAUX) && (s = fonts_scale()) > 1) {
+        const char *type = type_name(widget);
+        if (strcmp(type, "GtkLabel") == 0) {
+            if (width > 0) width = (int)(width * s + 0.5);
+            if (height > 0) height = (int)(height * s + 0.5);
+        } else if (width == -2 && strcmp(type, "GtkDrawingArea") == 0) {
+            note_text(widget, height);
+        }
+    }
+    real(widget, width, height);
+}
+
+/* ---- a signal that got a return value ---- */
+
+/* As observed: "next page" ([End]) of the notes window emits "scroll_child"
+ * of GtkScrolledWindow with its two arguments.  Since then that signal has
+ * got a return value (gboolean), so GTK+ takes one more argument, the place
+ * for it, from the stack and writes a 1 to wherever that points: over the
+ * object of the candidate window, as it happens, and BasicAux crashes (or
+ * shows wrong things) a little later.  The place is given here. */
+void gtk_signal_emit_by_name(void *object, const char *name, ...)
+{
+    static void (*emit_valist)(void *, unsigned, unsigned, va_list);
+    static unsigned (*lookup)(const char *, GType);
+    static void (*emit_by_name)(void *, const char *, ...);
+    va_list args;
+
+    if (!emit_valist) {
+        emit_valist = (void (*)(void *, unsigned, unsigned, va_list))dlsym(RTLD_DEFAULT, "g_signal_emit_valist");
+        lookup = (unsigned (*)(const char *, GType))dlsym(RTLD_DEFAULT, "g_signal_lookup");
+        emit_by_name = (void (*)(void *, const char *, ...))dlsym(RTLD_DEFAULT, "g_signal_emit_by_name");
+    }
+    if (!emit_valist || !lookup || !emit_by_name || !object) return;
+    va_start(args, name);
+    if (strcmp(name, "scroll_child") == 0 && from_file(__builtin_return_address(0), BASICAUX)) {
+        int scroll = va_arg(args, int), horizontal = va_arg(args, int), ret[2] = { 0, 0 };
+        emit_by_name(object, name, scroll, horizontal, ret);
+    } else {
+        /* what the real one does */
+        unsigned id = lookup(name, **(GType **)object);
+        if (id) emit_valist(object, id, 0, args);
+    }
+    va_end(args);
+}
+
+/* ---- warnings ---- */
+
+/* As observed: dragging the palette grabs the pointer and confines it to a
+ * window that GDK refuses (since GTK+ 2.18 it asks gdk_window_ensure_native()
+ * first; the whole screen's, it seems).  GDK warns and does not confine it.
+ * The same without the warning. */
+int gdk_pointer_grab(void *window, int owner_events, int mask, void *confine_to, void *cursor, unsigned time)
+{
+    static int (*real)(void *, int, int, void *, void *, unsigned);
+    static int (*ensure_native)(void *);
+    if (!real) {
+        real = (int (*)(void *, int, int, void *, void *, unsigned))dlsym(RTLD_NEXT, "gdk_pointer_grab");
+        ensure_native = (int (*)(void *))dlsym(RTLD_DEFAULT, "gdk_window_ensure_native");
+    }
+    if (!real) return 1;            /* GDK_GRAB_ALREADY_GRABBED */
+    if (confine_to && ensure_native && !ensure_native(confine_to)) confine_to = NULL;
+    return real(window, owner_events, mask, confine_to, cursor, time);
+}
+
+/* As observed: the character palette is laid out so narrow at first that
+ * GTK+ itself gives the inside of a widget the width -5, warns of it and
+ * takes 1 instead.  Nothing can be done about it from here, and it does not
+ * matter, so only that warning is left out. */
+void g_log(const char *domain, int level, const char *format, ...)
+{
+    static void (*logv)(const char *, int, const char *, va_list);
+    va_list args;
+    if (format && strncmp(format, "gtk_widget_size_allocate(): attempt to allocate widget with width", 65) == 0) return;
+    if (!logv) logv = (void (*)(const char *, int, const char *, va_list))dlsym(RTLD_NEXT, "g_logv");
+    if (!logv) return;
+    va_start(args, format);
+    logv(domain, level, format, args);
+    va_end(args);
 }
