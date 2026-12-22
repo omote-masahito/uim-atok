@@ -24,9 +24,9 @@ GTK+ 2.16 対応モジュールの入れ方：
 
 - `install-system.sh --gtk216 パス` で入れます。パスは `atokx3gtk216.tar.gz` か、それがあるディレクトリです。指定したときだけ入れます。
   `--update` と一緒にも、TARBALL_DIR なし（入っている ATOK X3 に入れる）でも使えます。
-- 入っていると、`atok-gtk-fix` の `'auto`（既定）は `uim-atok-gtkfix.so` を読ませません。
+- 入っていると、`atok-gtk-fix` の `'auto`（既定）は `uim-atok-gtkfix.so` の崩れの直しを使いません（窓の大きさの直しだけ使います）。
 - 元に戻すには、メディアの tarball のディレクトリを渡して `install-system.sh` を実行し直します（メディアの `jsgtkext.so` に戻ります）。
-- 確かめたこと（Xvfb）：単独で入れて、また TARBALL_DIR・`--update` と一緒に入れて、解説と同音語用例の窓が正しく出る（direct、iiimd）。`uim-atok-gtkfix.so` は読まれない。
+- 確かめたこと（Xvfb）：単独で入れて、また TARBALL_DIR・`--update` と一緒に入れて、解説と同音語用例の窓が正しく出る（direct、iiimd）。崩れの直しは使われない。
   メディアだけで入れ直すと元の `jsgtkext.so` に戻る。中身の違う tarball（元の `jsgtkext.so` を詰めたもの、ATOK X3 本体の tarball）は止まる。
 - 入れたあとは、アプリケーションとパレットの常駐プログラムを起動し直してください（direct 方式ではログインし直すのが確実です）。
 

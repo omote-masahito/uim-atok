@@ -33,8 +33,9 @@
 # lay out their rows side by side, and its palette does not turn vertical,
 # unless ATOK's update for GTK+ 2.16 (atokx3gtk216.tar.gz) is installed.
 # "on" preloads uim-atok-gtkfix.so into ATOK's windows, which fixes that
-# another way (README); "off" does not; "auto" does unless the update is
-# installed.
+# another way (README); "off" does not; "auto" leaves that to the update if
+# it is installed.  The same file makes the notes and homonym usage windows
+# larger with the resolution of the fonts (Xft.dpi), with "on" and "auto".
 # Left out, it is ~/.uim's atok-gtk-fix ('auto, #t or #f), else auto.
 #
 # --palette-window off: ATOK shows no palette window, while its windows at
@@ -130,11 +131,11 @@ case ${GTKFIX:-auto} in
         # ATOK's update for GTK+ 2.16 replaces jsgtkext.so with one that sets
         # the orientation itself (it refers to gtk_orientable_set_orientation)
         if [ -r "$JSGTKEXT" ] && grep -a -q gtk_orientable_set_orientation "$JSGTKEXT"; then
-            say "jsgtkext.so is ATOK's update for GTK+ 2.16: no $GTKFIX_SO"
-            GTKFIX=off
-        else
-            GTKFIX=on
+            say "jsgtkext.so is ATOK's update for GTK+ 2.16: only the size of the windows is fixed"
+            UIM_ATOK_GTKFIX_ORIENTATION=0
+            export UIM_ATOK_GTKFIX_ORIENTATION
         fi
+        GTKFIX=on
         ;;
     on|off) ;;
     *) fail "--gtk-fix must be auto, on or off" ;;

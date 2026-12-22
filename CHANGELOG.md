@@ -12,6 +12,9 @@ CHANGELOG-pre-release.md (in Japanese).
   patched with 0.9.0's still works for X11 applications.
 * `uim-patch/`: uim 1.9.6 is also built with upstream's fix 12318a8 for
   the GTK 3 candidate window on Wayland.
+* ATOK's notes and homonym usage windows grow with the resolution of the
+  fonts (`uim-atok-gtkfix.so`), so the notes aren't cut off on a scaled
+  display.
 
 ## 0.9.0
 

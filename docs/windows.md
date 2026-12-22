@@ -40,7 +40,8 @@ gnome-extensions enable uim-atok@omote-masahito.github.io     # ユーザーご�
   `(PID X Y 倍率)`。窓のサーフェスの左上（Xwayland の座標）と、窓の 1000 画素が Xwayland の何画素かです。窓の題名や内容、入力は見ません。
 - 拡張が無い、または止めているときは、`#f` と同じ（uim の候補ウィンドウ）です。
 - 変換中に窓を動かすと、ATOK の窓は次のキーで追いつきます。
-- `xwayland-native-scaling` を使っていると、ATOK の窓は小さく出ます（GTK+ 2 のプログラムは倍率を知らないため）。位置は合います。
+- `xwayland-native-scaling` を使っていると、ATOK パレットとボタンの絵は小さく出ます（GTK+ 2 のプログラムは倍率を知らないため）。
+  文字と解説の窓は `Xft.dpi` に合わせて大きくなります。位置は合います。
 
 確かめたこと（headless の GNOME Shell 48.7、direct 方式、`test/gtkview.c`。gedit は 1 倍と 1.25 倍だけ）：
 倍率 1、2、1.25（`scale-monitor-framebuffer`）、1.25 と 1.5（`xwayland-native-scaling` も）で、
@@ -64,7 +65,7 @@ ATOK 自身の候補ウィンドウを使っている間は uim の候補ウィ�
 
 | 値 | 動作 |
 |---|---|
-| `'auto`（既定） | ATOK の GTK+ 2.16 対応モジュールが入っていなければ読ませる |
+| `'auto`（既定） | 読ませる。ATOK の GTK+ 2.16 対応モジュールが入っていれば、崩れの直しは使わず、下の「窓の大きさ」だけ使う |
 | `#t` | いつも読ませる（対応モジュールが入っていても害はありません） |
 | `#f` | 読ませない |
 
@@ -96,11 +97,19 @@ GTK+ 2.14 までの GtkVBox・GtkHBox と同じ意味になります。ATOK の�
 
 - `uim-atok-tool` が `LD_PRELOAD` で ATOK の常駐プログラム（`atokx3auxd`）に読ませ、そこから起動する窓のプログラムに引き継がれます。
   `uim-atok-aux` から先は i386 のプログラムだけなので、amd64 のプログラムには渡りません。
-- `'auto` は `jsgtkext.so` に `gtk_orientable_set_orientation` の名前があるかで、対応モジュールが入っているかを見分けます。
+- `'auto` は `uim-atok-tool` が見分ける。`jsgtkext.so` に `gtk_orientable_set_orientation` の名前があれば、対応モジュールが入っているとみなし、
+  環境変数 `UIM_ATOK_GTKFIX_ORIENTATION=0` で崩れの直しを止めます。
 - GTK+ 2.15 より前（`gtk_orientable_set_orientation` が無い）と、`jsgtkext.so` 以外からの `gtk_type_class()` では何もしません。
 - 対応モジュールは公開元から入手できれば、入れておくのが本筋です。`install-system.sh --gtk216 パス` で入れられます。
   uim-atok はそのファイルを配布しません。`uim-atok-gtkfix.so` は、入れていない環境のためのものです。
 - ATOK のほかの更新モジュールは、[ATOK X3 の更新モジュール](updates.md)にまとめました。
+
+### 窓の大きさ（高解像度の画面）
+
+ATOK はこの窓を、文字の大きさに関係なく幅 400、高さは最大 440 画素で作ります。文字は `Xft.dpi` に合わせて大きくなるので、
+GNOME の表示の倍率と `xwayland-native-scaling` で 192 dpi になると、解説の下の方が隠れます。
+`uim-atok-gtkfix.so` は、窓のプログラム（`BasicAux`）が渡すこの 2 つの数に dpi / 96 を掛け、画面からはみ出さないように置き直します。
+96 dpi 以下では何も変えません。`atok-gtk-fix` を `#f` にすると、これも止まります。
 
 ## 仕組み
 

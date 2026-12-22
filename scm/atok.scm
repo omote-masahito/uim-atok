@@ -133,7 +133,8 @@
 ;; its palette does not turn vertical, unless ATOK's update for GTK+ 2.16
 ;; (atokx3gtk216.tar.gz) is installed.  uim-atok-tool can preload a fix
 ;; into them (uim-atok-gtkfix.so; README):
-;;   'auto  unless the update is installed
+;;   'auto  that fix unless the update is installed; the size of the windows
+;;          for high resolutions in any case
 ;;   #t     always (harmless with the update)
 ;;   #f     never
 (define atok-gtk-fix

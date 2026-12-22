@@ -89,7 +89,7 @@ dpkg に `iiimf-server` が登録されている場合は、その登録は残�
 ## 解説や同音語用例の文字が折り返される
 
 - `uim-atok-tool --verbose palette` をそのディスプレイのシェルから実行し（先に上の `pkill` で常駐プログラムを止める）、
-  `ATOK's windows get …uim-atok-gtkfix.so` か `jsgtkext.so is ATOK's update for GTK+ 2.16` が出るかを見る。
+  `ATOK's windows get …uim-atok-gtkfix.so` が出るかを見る（公式の対応モジュールがあれば `jsgtkext.so is ATOK's update for GTK+ 2.16` も）。
 - 常駐プログラムに渡っているか：`tr '\0' '\n' < /proc/$(pgrep -f jp.co.justsystem.atokx3.BasicAux | head -1)/environ | grep LD_PRELOAD`。
 - `~/.uim` で `atok-gtk-fix` を `#f` にしていないか。`/usr/local/lib/uim-atok/uim-atok-gtkfix.so` があるか（`install-system.sh --aux` で入ります）。
 
