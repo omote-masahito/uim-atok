@@ -15,6 +15,9 @@ CHANGELOG-pre-release.md (in Japanese).
 * ATOK's notes and homonym usage windows grow with the resolution of the
   fonts (`uim-atok-gtkfix.so`), so the notes aren't cut off on a scaled
   display.
+* No more "Failed to load module" messages of GTK+ 2 from ATOK's windows
+  for the modules that GNOME asks for and that aren't there for i386
+  (`uim-atok-gtkfix.so`).
 
 ## 0.9.0
 

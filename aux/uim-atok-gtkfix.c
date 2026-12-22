@@ -39,11 +39,20 @@
  * (Xft.dpi; 192 with xwayland-native-scaling on a scaled GNOME), the window
  * does not.  So the two numbers are multiplied by the resolution / 96 here,
  * and the window is kept on the screen.  Nothing changes up to 96 dpi.
+ *
+ * The last part is about messages only.  GNOME (the XSETTINGS property
+ * Gtk/Modules, or GTK_MODULES) names modules for every GTK+ program to load:
+ * canberra-gtk-module, and gail and atk-bridge for accessibility.  GTK+ 2 for
+ * i386 may not have them (Debian 13 has no canberra-gtk-module for GTK+ 2),
+ * and then writes "Failed to load module" to the application's terminal.
+ * The names of modules that are not installed are taken out here.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* GLib's and GTK+ 2's types and the ABI as far as they are needed (i386) */
 typedef unsigned long GType;
@@ -241,4 +250,85 @@ void gtk_window_move(void *win, int x, int y)
         cand.x = x;
     }
     real_move(win, x, y);
+}
+
+/* ---- the modules that are not there ---- */
+
+/* does GTK+ 2 have the module NAME (LEN bytes)?  Looked up where GTK+ does
+ * by default, beside the library; a path is left to GTK+. */
+static int has_module(const char *name, int len)
+{
+    static const char *const sub[] = { "gtk-2.0/2.10.0/modules", "gtk-2.0/modules" };
+    static char dir[512];
+    char path[1024];
+    unsigned i;
+
+    if (memchr(name, '/', len)) return 1;
+    if (!dir[0]) {
+        Dl_info di;
+        void *fn = dlsym(RTLD_DEFAULT, "gtk_window_new");
+        const char *slash;
+        if (!fn || !dladdr(fn, &di) || !di.dli_fname || !(slash = strrchr(di.dli_fname, '/'))
+            || (size_t)(slash - di.dli_fname) >= sizeof(dir))
+            return 1;
+        memcpy(dir, di.dli_fname, slash - di.dli_fname);
+    }
+    for (i = 0; i < 2; i++) {
+        int n = snprintf(path, sizeof(path), "%s/%s/lib%.*s.so", dir, sub[i], len, name);
+        if (n > 0 && n < (int)sizeof(path) && access(path, F_OK) == 0) return 1;
+    }
+    return 0;
+}
+
+/* the "a:b:c" LIST without the modules that are not there (malloc()ed) */
+static char *present_modules(const char *list)
+{
+    char *out = malloc(strlen(list) + 1), *o = out;
+    if (!out) return NULL;
+    while (*list) {
+        int len = strcspn(list, ":");
+        if (len && has_module(list, len)) {
+            if (o != out) *o++ = ':';
+            memcpy(o, list, len);
+            o += len;
+        }
+        list += len;
+        if (*list) list++;
+    }
+    *o = 0;
+    return out;
+}
+
+/* GTK+ asks this for the XSETTINGS: VALUE is a GValue */
+int gdk_screen_get_setting(void *screen, const char *name, void *value)
+{
+    static int (*real)(void *, const char *, void *);
+    static const char *(*get_string)(const void *);
+    static void (*set_string)(void *, const char *);
+    const char *list;
+    char *present;
+    int found;
+
+    if (!real) {
+        real = (int (*)(void *, const char *, void *))dlsym(RTLD_NEXT, "gdk_screen_get_setting");
+        get_string = (const char *(*)(const void *))dlsym(RTLD_DEFAULT, "g_value_get_string");
+        set_string = (void (*)(void *, const char *))dlsym(RTLD_DEFAULT, "g_value_set_string");
+    }
+    found = real ? real(screen, name, value) : 0;
+    if (found && name && strcmp(name, "gtk-modules") == 0 && get_string && set_string
+        && (list = get_string(value)) && (present = present_modules(list))) {
+        set_string(value, present);
+        free(present);
+    }
+    return found;
+}
+
+__attribute__((constructor)) static void modules_in_environment(void)
+{
+    const char *list = getenv("GTK_MODULES");
+    char *present = list && dlsym(RTLD_DEFAULT, "gtk_window_new") ? present_modules(list) : NULL;
+    if (present) {
+        setenv("GTK_MODULES", present, 1);
+        free(present);
+    }
 }

@@ -111,6 +111,15 @@ GNOME の表示の倍率と `xwayland-native-scaling` で 192 dpi になると�
 `uim-atok-gtkfix.so` は、窓のプログラム（`BasicAux`）が渡すこの 2 つの数に dpi / 96 を掛け、画面からはみ出さないように置き直します。
 96 dpi 以下では何も変えません。`atok-gtk-fix` を `#f` にすると、これも止まります。
 
+### `Failed to load module` のメッセージ
+
+GNOME は、すべての GTK+ のプログラムに追加のモジュール（音の `canberra-gtk-module`、アクセシビリティの `gail` と `atk-bridge`）を読むように知らせます
+（XSETTINGS の `Gtk/Modules` か、環境変数 `GTK_MODULES`）。ATOK の窓は i386 の GTK+ 2 のプログラムなので、それらが無いと、
+アプリケーションを起動した端末に `Failed to load module "canberra-gtk-module"` などと出ます。窓の動作には影響しません。
+Debian 13 には GTK+ 2 用の `canberra-gtk-module` がもうありません。
+`uim-atok-gtkfix.so` は、入っていないモジュールの名前だけをこの一覧から外します。入っているものは読まれます
+（スクリーンリーダーを ATOK の窓で使うなら `libatk-adaptor:i386` を入れてください。試していません）。
+
 ## 仕組み
 
 - uim：ブリッジが、カーソルが動いたと知るたびに `uim_set_cursor_location(uc, 基準, x, y, 幅, 高さ)`を呼ぶ。
