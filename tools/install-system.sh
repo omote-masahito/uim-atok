@@ -631,6 +631,11 @@ else
     ln -sf uim-atok-helper-iiimd /usr/local/libexec/uim-atok-helper
 fi
 install -D -m 644 "$TOP/scm/atok.scm" /usr/local/share/uim-atok/atok.scm
+# tells atok.scm where a Wayland window is (docs/windows.md); each user enables it
+for f in extension.js metadata.json; do
+    install -D -m 644 "$TOP/gnome-shell/uim-atok@omote-masahito.github.io/$f" \
+        "/usr/local/share/gnome-shell/extensions/uim-atok@omote-masahito.github.io/$f"
+done
 install -D -m 755 "$TOP/tools/migrate-userdata.sh" /usr/local/share/uim-atok/migrate-userdata.sh
 install -D -m 644 "$TOP/README.md" /usr/local/share/doc/uim-atok/README.md
 install -m 644 "$TOP/CHANGELOG.md" "$TOP/CHANGELOG-pre-release.md" /usr/local/share/doc/uim-atok/

@@ -25,6 +25,29 @@ pkill -x uim-xim; /opt/uim-196/bin/uim-xim &   # uim-xim をこの uim のもの
   `/opt/uim-196` のプログラムとモジュールは、RUNPATH で自分のライブラリを見つけます。
 - uim-atok は`install-user.sh` をやり直してください（`atok.scm` が変わったため）。direct 方式では古いエンジンが残らないよう、ログインし直すのが確実です。
 
+## Wayland のアプリケーションで使う（GNOME Shell）
+
+Wayland のアプリケーションは、自分の窓が画面のどこにあるかを知りません。知っているのはコンポジターだけなので、
+GNOME Shell の拡張 `uim-atok@omote-masahito.github.io` に教えてもらいます（`install-system.sh` か deb が入れます）。
+
+```sh
+gnome-extensions enable uim-atok@omote-masahito.github.io     # ユーザーごとに。入れた直後は、先にログインし直す
+```
+
+- GNOME Shell 48（Debian 13）用です。ほかの版では試していません。
+- 改造した uim（上の「試し方」。位置の基準を渡すもの）が要ります。0.9.0 のパッチで作った uim は作り直してください。
+- 拡張は、Wayland の窓にフォーカスがある間、`$XDG_RUNTIME_DIR/uim-atok/focus-window` に 1 行だけ書きます：
+  `(PID X Y 倍率)`。窓のサーフェスの左上（Xwayland の座標）と、窓の 1000 画素が Xwayland の何画素かです。窓の題名や内容、入力は見ません。
+- 拡張が無い、または止めているときは、`#f` と同じ（uim の候補ウィンドウ）です。
+- 変換中に窓を動かすと、ATOK の窓は次のキーで追いつきます。
+- `xwayland-native-scaling` を使っていると、ATOK の窓は小さく出ます（GTK+ 2 のプログラムは倍率を知らないため）。位置は合います。
+
+確かめたこと（headless の GNOME Shell 48.7、direct 方式、`test/gtkview.c`。gedit は 1 倍と 1.25 倍だけ）：
+倍率 1、2、1.25（`scale-monitor-framebuffer`）、1.25 と 1.5（`xwayland-native-scaling` も）で、
+候補ウィンドウと解説が文節の下に出る、次の文節に移る、窓を動かすと次のキーで追いつく。画面の下端では上に出る。
+同じセッションの X11 のアプリケーション（`GDK_BACKEND=x11`）でも出る。
+確かめていないこと：実機、複数のモニタ、GNOME 端末、ダイアログやポップオーバーの中の入力欄、iiimd 方式。
+
 ## 設定（`~/.uim`）
 
 `atok-native-windows?`：
@@ -81,9 +104,12 @@ GTK+ 2.14 までの GtkVBox・GtkHBox と同じ意味になります。ATOK の�
 
 ## 仕組み
 
-- uim：ブリッジが、カーソルが動いたと知るたびに `uim_set_cursor_location(uc, x, y, 幅, 高さ)`（画面の座標）を呼ぶ。
+- uim：ブリッジが、カーソルが動いたと知るたびに `uim_set_cursor_location(uc, 基準, x, y, 幅, 高さ)`を呼ぶ。
+  基準は、X11 では画面、Wayland では窓（`UCursorLocationOrigin_Screen`、`UCursorLocationOrigin_Window`）。
   入力メソッドは `register-im` のあとに `im-set-cursor-location-handler!` でハンドラを入れる（`register-im` の引数は変えていない）。
   ハンドラを持たない入力メソッドは呼ばれない。
+- `atok.scm`：窓が基準のときは、GNOME Shell の拡張が書いた窓の位置を要求のたびに読んで、画面の位置に直す。
+  PID が自分のものでなければ使わない。
 - `atok.scm`：位置を覚えておき、次の要求に「` @ X Y 幅 高さ 種類`」として添える（helper はキーなどを ATOK に渡す前に位置を中継する）。
   ATOK 自身の候補ウィンドウが出ている間に位置が変わったときは、すぐに `spot` を送る。
 - helper（direct 方式ではエンジン）：位置を `uim-atok-aux`（パレットのホスト）に中継し（`RELAY_SPOT`。中継の版 2）、

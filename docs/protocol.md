@@ -41,6 +41,7 @@ ATOK パレットの中継のやりとりは `relay/auxrelay.h` の先頭に書�
 - `relay/atokwin.h`：入力位置の近くに出る ATOK の窓を中継せず、候補ウィンドウの中身を uim の候補にする。
   同音語用例、解説、ATOK の注記を候補の注釈にする（0.4.5）。入力位置が分かるコンテキストでは ATOK 自身の窓を中継する。
   エンジン、iiimd 方式の helper、`uim-atok-aux` で共有。
+- `gnome-shell/`：フォーカスのある Wayland の窓の位置を `atok.scm` に知らせる GNOME Shell の拡張
 - `uim-patch/`：uim に入力位置を入力メソッドへ渡す仕組みを足すパッチ（上流の master 向けと Debian 13 の 1.9.6 向け）と、
   1.9.6 を `/opt/uim-196` に入れる `build-uim-1.9.6.sh`。パッチは uim と同じライセンスです。
 - `systemd/iiimd-atok.service`：iiimd 方式のユニット。

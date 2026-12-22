@@ -120,8 +120,9 @@
 ;;                before 0.5.0
 ;; ATOK's windows need a uim that tells where the text cursor is
 ;; (uim_set_cursor_location: a uim with the patch in uim-patch/, master or
-;; 1.9.6; the GTK+ 3 module and uim-xim on X).  Where it is not known (another
-;; uim, a Wayland client), it is as with #f.
+;; 1.9.6; the GTK+ 3 module and uim-xim).  For a Wayland client they need
+;; GNOME Shell with the extension in gnome-shell/ as well.  Where the text
+;; cursor is not known, it is as with #f.
 (define atok-native-windows?
   (if (symbol-bound? 'atok-native-windows?)
       atok-native-windows?
@@ -325,7 +326,8 @@
     (list 'status      "")
     (list 'status-head "")
     (list 'palette     #f)   ; the helper says ATOK's palette is up for it
-    (list 'spot        #f)   ; (x y width height): the text cursor on the screen
+    (list 'spot-reported #f) ; (origin x y width height): the text cursor, as
+                             ; the bridge tells it ('screen or 'window)
     (list 'spot-sent   #f)   ; the one the helper was told
     (list 'atokwin     #f)   ; ATOK shows its own candidate window for it
     (list 'consumed    #f))))
@@ -346,12 +348,55 @@
 (define (atok-native-which)
   (if (eq? atok-native-windows? 'candidates) 2 1))
 
+;; Where the focused window is on the screen: (PID X Y SCALE), which the
+;; extension of GNOME Shell keeps in a file (gnome-shell/); #f if this is
+;; not known or the window is not this process's.
+(define atok-focus-window-file
+  (let ((dir (getenv "XDG_RUNTIME_DIR")))
+    (and (string? dir)
+         (not (string=? dir ""))
+         (string-append dir "/uim-atok/focus-window"))))
+
+(define (atok-focus-window)
+  (and atok-focus-window-file
+       (guard (err (#t #f))
+         (and (file-readable? atok-focus-window-file)
+              (let ((fd (file-open atok-focus-window-file
+                                   (file-open-flags-number '($O_RDONLY)) 0)))
+                (and (integer? fd)
+                     (>= fd 0)
+                     (let* ((line (file-read-line (open-file-port fd)))
+                            (w (begin
+                                 (file-close fd)
+                                 (and (string? line) (atok-read-sexp line)))))
+                       (and (list? w)
+                            (= (length w) 4)
+                            (every integer? w)
+                            (= (car w) (current-process-id))
+                            w))))))))
+
+;; (x y width height): AC's text cursor on the screen, #f if not known.
+;; This is asked anew for every request: the window may have moved since
+;; the bridge reported the cursor.
+(define (atok-screen-spot ac)
+  (let ((reported (atok-context-spot-reported ac)))
+    (cond ((not reported) #f)
+          ((eq? (car reported) 'screen) (cdr reported))
+          (else
+           (let ((w (atok-focus-window)))
+             (and w
+                  (let ((scale (lambda (n) (quotient (* n (list-ref w 3)) 1000)))
+                        (rect (cdr reported)))
+                    (list (+ (list-ref w 1) (scale (list-ref rect 0)))
+                          (+ (list-ref w 2) (scale (list-ref rect 1)))
+                          (scale (list-ref rect 2))
+                          (scale (list-ref rect 3))))))))))
+
 ;; " @ X Y W H" when the helper is to learn where the text cursor is now;
 ;; it does before it does the request (atokwin.h)
 (define (atok-spot-suffix ac)
-  (let ((spot (atok-context-spot ac)))
+  (let ((spot (and (atok-native-wanted?) (atok-screen-spot ac))))
     (if (and spot
-             (atok-native-wanted?)
              (not (equal? spot (atok-context-spot-sent ac))))
         (begin
           (atok-context-set-spot-sent! ac spot)
@@ -970,11 +1015,14 @@
 ;; own candidate window it goes at once, for the window to follow.  Nothing
 ;; that the helper answers is shown here: this handler must not change the
 ;; preedit.
-(define (atok-cursor-location-handler ac x y width height)
-  (let ((spot (list x y width height)))
-    (if (not (equal? spot (atok-context-spot ac)))
+;; (The uim of uim-atok 0.9.0's uim-patch/ gives no origin: the screen.)
+(define (atok-cursor-location-handler ac . location)
+  (let ((spot (if (symbol? (car location))
+                  location
+                  (cons 'screen location))))
+    (if (not (equal? spot (atok-context-spot-reported ac)))
         (begin
-          (atok-context-set-spot! ac spot)
+          (atok-context-set-spot-reported! ac spot)
           (if (and (atok-context-atokwin ac)
                    (atok-live-ic-id ac)
                    (atok-native-wanted?))

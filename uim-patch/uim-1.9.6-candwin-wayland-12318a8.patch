@@ -1,0 +1,192 @@
+From 12318a84bbe2190dc88fd3057f3054bf51906dc1 Mon Sep 17 00:00:00 2001
+From: Sutou Kouhei <kou@clear-code.com>
+Date: Fri, 18 Sep 2026 21:07:55 +0900
+Subject: [PATCH] gtk3: fix candidate window staying visible on Wayland (#320)
+
+On Wayland a GTK_WINDOW_POPUP with no transient parent is mapped as an
+independent xdg_toplevel: the compositor can't position it and it stays
+on screen. uim's candidate window, its annotation sub window, the caret
+state indicator and the preedit window are all such popups, so under a
+GTK 3 app on Wayland they appeared detached and lingered (GDK also warns
+"is a temporary window without parent").
+
+Give each popup a transient parent (the client widget's toplevel
+GtkWindow) before it is shown, and only re-set it when the parent
+actually changes, since GDK tears down and recreates the Wayland
+subsurface on every gtk_window_set_transient_for(). The annotation sub
+window follows the candidate window's parent via notify::transient-for.
+Also skip showing the candidate window while there is no client window,
+because without it no parent (and no position) can be determined.
+
+Co-authored-by: Claude Opus 4.8 <noreply@anthropic.com>
+---
+ gtk3/immodule/gtk-im-uim.c       | 74 ++++++++++++++++++++++++--------
+ gtk3/immodule/uim-cand-win-gtk.c | 24 +++++++++++
+ 2 files changed, 81 insertions(+), 17 deletions(-)
+
+diff --git a/gtk3/immodule/gtk-im-uim.c b/gtk3/immodule/gtk-im-uim.c
+index a096dc19..ee81c04c 100644
+--- a/gtk3/immodule/gtk-im-uim.c
++++ b/gtk3/immodule/gtk-im-uim.c
+@@ -432,6 +432,57 @@ widget_for_window(GdkWindow *window)
+   return NULL;
+ }
+ 
++static GtkWindow *
++gtk_window_for_window(GdkWindow *window)
++{
++  while (window) {
++    gpointer user_data;
++    gdk_window_get_user_data(window, &user_data);
++    if (user_data && GTK_IS_WINDOW(user_data))
++      return GTK_WINDOW(user_data);
++
++    window = gdk_window_get_parent(window);
++  }
++
++  return NULL;
++}
++
++static void
++set_transient_for_if_changed(GtkWidget *widget, GtkWindow *parent)
++{
++  GtkWindow *window;
++
++  if (!widget)
++    return;
++
++  window = GTK_WINDOW(widget);
++  /* On Wayland, GDK tears down and recreates the subsurface every time
++   * the transient parent is set, so avoid setting it needlessly. */
++  if (gtk_window_get_transient_for(window) == parent)
++    return;
++
++  gtk_window_set_transient_for(window, parent);
++}
++
++/* Popup windows must have a transient parent before they are shown.
++ * On Wayland, a GTK_WINDOW_POPUP without a transient parent is mapped
++ * as an independent toplevel window that can't be positioned. */
++static void
++update_transient_for(IMUIMContext *uic)
++{
++  GtkWindow *parent = gtk_window_for_window(uic->win);
++
++  /* Keep the last known parent when none can be resolved now (e.g. no
++   * client window yet): clearing it would turn the popups into
++   * unpositionable independent toplevels on Wayland. */
++  if (!parent)
++    return;
++
++  set_transient_for_if_changed(GTK_WIDGET(uic->cwin), parent);
++  set_transient_for_if_changed(uic->caret_state_indicator, parent);
++  set_transient_for_if_changed(uic->preedit_window, parent);
++}
++
+ static void
+ update_client_widget(IMUIMContext *uic)
+ {
+@@ -514,22 +565,7 @@ layout_candwin(IMUIMContext *uic)
+   if (uic->win && uic->cwin) {
+     gdk_window_get_geometry(uic->win, &x, &y, &width, &height);
+     gdk_window_get_origin(uic->win, &x, &y);
+-    {
+-      GtkWindow *window = NULL;
+-      GdkWindow *gdk_window = uic->win;
+-      while (gdk_window) {
+-        gpointer user_data;
+-        gdk_window_get_user_data(gdk_window, &user_data);
+-        if (user_data && GTK_IS_WINDOW(user_data)) {
+-          window = user_data;
+-          break;
+-        }
+-        gdk_window = gdk_window_get_parent(gdk_window);
+-      }
+-      if (window) {
+-        gtk_window_set_transient_for(GTK_WINDOW(uic->cwin), window);
+-      }
+-    }
++    update_transient_for(uic);
+     uim_cand_win_gtk_layout(uic->cwin, x, y, width, height);
+   }
+ }
+@@ -1421,8 +1457,10 @@ im_uim_focus_in(GtkIMContext *ic)
+       gtk_widget_hide(GTK_WIDGET(cc->cwin));
+   }
+ 
+-  if (uic->cwin && uic->cwin_is_active)
++  if (uic->cwin && uic->cwin_is_active && uic->win) {
++    layout_candwin(uic);
+     gtk_widget_show(GTK_WIDGET(uic->cwin));
++  }
+ 
+   uim_focus_in_context(uic->uc);
+ }
+@@ -1488,6 +1526,7 @@ im_uim_set_use_preedit(GtkIMContext *ic, gboolean use_preedit)
+       preedit_label = gtk_label_new("");
+       gtk_container_add(GTK_CONTAINER(uic->preedit_window), preedit_label);
+       gtk_widget_show(preedit_label);
++      update_transient_for(uic);
+     }
+     uic->preedit_handler_id =
+       g_signal_connect(G_OBJECT(ic), "preedit-changed",
+@@ -1515,6 +1554,7 @@ im_uim_set_client_window(GtkIMContext *ic, GdkWindow *w)
+     uic->win = NULL;
+   }
+   update_client_widget(uic);
++  update_transient_for(uic);
+ }
+ 
+ static UIMCandWinGtk *
+diff --git a/gtk3/immodule/uim-cand-win-gtk.c b/gtk3/immodule/uim-cand-win-gtk.c
+index 90b285aa..4e7b4adb 100644
+--- a/gtk3/immodule/uim-cand-win-gtk.c
++++ b/gtk3/immodule/uim-cand-win-gtk.c
+@@ -65,6 +65,7 @@ static void	uim_cand_win_gtk_real_set_index		(UIMCandWinGtk *cwin,
+ static void	uim_cand_win_gtk_real_set_page		(UIMCandWinGtk *cwin,
+ 							 gint page);
+ static void	uim_cand_win_gtk_real_create_sub_window(UIMCandWinGtk *cwin);
++static void	uim_cand_win_gtk_sync_sub_window_transient_for(UIMCandWinGtk *cwin);
+ static void	uim_cand_win_gtk_real_layout_sub_window	(UIMCandWinGtk *cwin);
+ 
+ static void	pagebutton_clicked(GtkButton *button, gpointer data);
+@@ -179,6 +180,12 @@ uim_cand_win_gtk_init (UIMCandWinGtk *cwin)
+   cwin->sub_window.text_view       = NULL;
+   cwin->sub_window.active          = FALSE;
+ 
++  /* The sub window is a popup too, so it needs the same transient parent
++   * as the candidate window to be positioned on Wayland. */
++  g_signal_connect(cwin, "notify::transient-for",
++		   G_CALLBACK(uim_cand_win_gtk_sync_sub_window_transient_for),
++		   NULL);
++
+   /* build window */
+   vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+ 
+@@ -772,6 +779,23 @@ void
+ uim_cand_win_gtk_create_sub_window(UIMCandWinGtk *cwin)
+ {
+   UIM_CAND_WIN_GTK_GET_CLASS (cwin)->create_sub_window(cwin);
++  uim_cand_win_gtk_sync_sub_window_transient_for(cwin);
++}
++
++static void
++uim_cand_win_gtk_sync_sub_window_transient_for(UIMCandWinGtk *cwin)
++{
++  GtkWindow *sub_window, *parent;
++
++  if (!cwin->sub_window.window)
++    return;
++
++  sub_window = GTK_WINDOW(cwin->sub_window.window);
++  parent = gtk_window_get_transient_for(GTK_WINDOW(cwin));
++  if (gtk_window_get_transient_for(sub_window) == parent)
++    return;
++
++  gtk_window_set_transient_for(sub_window, parent);
+ }
+ 
+ #define UIM_ANNOTATION_WIN_WIDTH 200
+-- 
+2.43.0
+

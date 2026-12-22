@@ -3,6 +3,16 @@
 Changes before the first public release, 0.1.3 to 0.6.0, are in
 CHANGELOG-pre-release.md (in Japanese).
 
+## Unreleased
+
+* ATOK's own windows at the text cursor of Wayland applications (GTK 3)
+  on GNOME Shell 48, with the extension in `gnome-shell/`.
+* `uim-patch/`: `uim_set_cursor_location()` takes the origin of the
+  location (the screen or the window). uim must be rebuilt. The uim
+  patched with 0.9.0's still works for X11 applications.
+* `uim-patch/`: uim 1.9.6 is also built with upstream's fix 12318a8 for
+  the GTK 3 candidate window on Wayland.
+
 ## 0.9.0
 
 * Initial release on GitHub (functionally the same as pre-release 0.6.0).

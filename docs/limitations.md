@@ -46,6 +46,9 @@
   閉じずに親ウィンドウの原点に残ります。
   atok.scm は anthy.scm と同じく「候補窓を閉じる → プリエディット更新」の順にして回避しています。
   根本の修正は upstream の 12318a8（#320）です。
+  `uim-patch/build-uim-1.9.6.sh` で作る uim には、この修正も入ります。
+- **Wayland のアプリケーションで ATOK 自身の窓を出せるのは GNOME Shell だけです。**
+  [拡張](windows.md)と、改造した uim の GTK+ 3 の入力モジュールが要ります。ほかでは uim の候補窓になります。
 - **Wayland での表示はブリッジ次第です。**
   候補窓の位置など、Wayland 上の見え方は使っている uim のブリッジ
   （gtk3 immodule、qt5、uim-fep など）の挙動に従います。

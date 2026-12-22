@@ -5,8 +5,9 @@
 #
 # build-uim-1.9.6.sh: builds Debian 13's uim 1.9.6 with the patch that lets
 # a bridge tell an input method where the text cursor is
-# (uim_set_cursor_location; uim-1.9.6-cursor-location.patch) and installs
-# it beside the uim of the system, in PREFIX (/opt/uim-196).  The packages
+# (uim_set_cursor_location; uim-1.9.6-cursor-location.patch) and with
+# upstream's fix of the GTK+ 3 candidate window on Wayland (commit 12318a8;
+# uim-1.9.6-candwin-wayland-12318a8.patch), and installs it beside the uim of the system, in PREFIX (/opt/uim-196).  The packages
 # of the system are not changed.  Only libuim, its Scheme files and
 # plugins, the GTK+ 3 module and uim-xim are of use from PREFIX.
 #
@@ -30,6 +31,7 @@ PREFIX=${PREFIX:-/opt/uim-196}
 SUDO=${SUDO-sudo}
 here=$(cd "$(dirname "$0")" && pwd)
 patch=$here/uim-1.9.6-cursor-location.patch
+fix=$here/uim-1.9.6-candwin-wayland-12318a8.patch
 multiarch=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || echo x86_64-linux-gnu)
 
 say() { printf '== %s\n' "$*"; }
@@ -58,6 +60,11 @@ if grep -q uim_set_cursor_location "$src/uim/uim.h"; then
     echo "  already applied"
 else
     (cd "$src" && patch -p1 --forward < "$patch")
+fi
+if grep -q set_transient_for_if_changed "$src/gtk3/immodule/gtk-im-uim.c"; then
+    echo "  12318a8 already applied"
+else
+    (cd "$src" && patch -p1 --forward < "$fix")
 fi
 
 say "configure (prefix $PREFIX)"

@@ -1,34 +1,38 @@
 diff --git a/gtk3/immodule/gtk-im-uim.c b/gtk3/immodule/gtk-im-uim.c
-index a096dc1..f7b9efa 100644
 --- a/gtk3/immodule/gtk-im-uim.c
 +++ b/gtk3/immodule/gtk-im-uim.c
-@@ -1380,17 +1380,45 @@ im_uim_get_preedit_string(GtkIMContext *ic, gchar **str, PangoAttrList **attrs,
+@@ -1380,17 +1380,50 @@
      g_free(tmp);
  }
  
-+/* Tells the input method where the cursor is on the screen. That is
-+ * known only on X11. */
++/* Tells the input method where the cursor is: on the screen on X11, and
++ * in the window on the others such as Wayland, whose clients can't know
++ * where their windows are. */
 +static void
 +notify_cursor_location(IMUIMContext *uic)
 +{
-+#ifdef GDK_WINDOWING_X11
-+  gint x, y, scale;
++  enum UCursorLocationOrigin origin = UCursorLocationOrigin_Window;
++  gint x, y, scale = 1;
 +  GdkRectangle *area = &uic->preedit_pos;
 +
 +  if (!uic->uc || !uic->win || !uic->preedit_pos_valid)
 +    return;
-+  if (!GDK_IS_X11_DISPLAY(gdk_window_get_display(uic->win)))
-+    return;
 +
++  /* On Wayland, this is the position in the surface of the top level
++   * window, also for a popup of it. */
 +  gdk_window_get_origin(uic->win, &x, &y);
-+  /* The coordinates of GDK are in the scaled pixels. */
-+  scale = gdk_window_get_scale_factor(uic->win);
-+  uim_set_cursor_location(uic->uc,
++#ifdef GDK_WINDOWING_X11
++  if (GDK_IS_X11_DISPLAY(gdk_window_get_display(uic->win))) {
++    origin = UCursorLocationOrigin_Screen;
++    /* The coordinates of GDK are in the scaled pixels. */
++    scale = gdk_window_get_scale_factor(uic->win);
++  }
++#endif
++  uim_set_cursor_location(uic->uc, origin,
 +                          (x + area->x) * scale,
 +                          (y + area->y) * scale,
 +                          area->width * scale,
 +                          area->height * scale);
-+#endif
 +}
 +
  static void
@@ -48,7 +52,7 @@ index a096dc1..f7b9efa 100644
  }
  
  static void
-@@ -1424,6 +1452,8 @@ im_uim_focus_in(GtkIMContext *ic)
+@@ -1424,6 +1457,8 @@
    if (uic->cwin && uic->cwin_is_active)
      gtk_widget_show(GTK_WIDGET(uic->cwin));
  
@@ -57,7 +61,7 @@ index a096dc1..f7b9efa 100644
    uim_focus_in_context(uic->uc);
  }
  
-@@ -1558,6 +1588,7 @@ im_uim_init(IMUIMContext *uic)
+@@ -1558,6 +1593,7 @@
    init_event_key_rec(&uic->event_rec);
  #endif
    uic->caret_state_indicator = NULL;
@@ -66,10 +70,9 @@ index a096dc1..f7b9efa 100644
    uic->nr_psegs = 0;
    uic->prev_preedit_len = 0;
 diff --git a/gtk3/immodule/gtk-im-uim.h b/gtk3/immodule/gtk-im-uim.h
-index 172a7e0..b6b8209 100644
 --- a/gtk3/immodule/gtk-im-uim.h
 +++ b/gtk3/immodule/gtk-im-uim.h
-@@ -72,6 +72,8 @@ typedef struct _IMUIMContext {
+@@ -72,6 +72,8 @@
  
    GtkWidget *caret_state_indicator;
    GdkRectangle preedit_pos;
@@ -79,40 +82,40 @@ index 172a7e0..b6b8209 100644
    /* following two members are used when use_preedit == FALSE */
    GtkWidget *preedit_window;
 diff --git a/scm/im.scm b/scm/im.scm
-index 6e9ca37..63185d6 100644
 --- a/scm/im.scm
 +++ b/scm/im.scm
-@@ -106,7 +106,11 @@
+@@ -106,7 +106,12 @@
     (list 'place-handler               list)
     (list 'displace-handler            list)
     (list 'module-name                 "")
 -   (list 'delay-activating-handler    #f)))
 +   (list 'delay-activating-handler    #f)
-+   ;; (lambda (context x y width height) ...): the text cursor of the
-+   ;; client is at the rectangle on the screen. Set it with
-+   ;; im-set-cursor-location-handler! after register-im.
++   ;; (lambda (context origin x y width height) ...): the text cursor
++   ;; of the client is at the rectangle on the screen (ORIGIN is
++   ;; 'screen) or in the focused top level window ('window). Set it
++   ;; with im-set-cursor-location-handler! after register-im.
 +   (list 'cursor-location-handler     #f)))
  
  (define im-custom-set-handler
    (lambda (im)
-@@ -498,6 +502,15 @@
+@@ -498,6 +503,16 @@
    (lambda (uc)
      (invoke-handler im-displace-handler uc)))
  
 +;; The bridges call this whenever the text cursor moves. So the input
 +;; methods without the handler aren't bothered at all.
 +(define cursor-location-handler
-+  (lambda (uc x y width height)
++  (lambda (uc origin x y width height)
 +    (let* ((c (im-retrieve-context uc))
 +	   (im (and c (context-im c))))
 +      (if (and im (im-cursor-location-handler im))
-+	  (invoke-handler im-cursor-location-handler uc x y width height)))))
++	  (invoke-handler im-cursor-location-handler
++			  uc origin x y width height)))))
 +
  (define mode-handler
    (lambda (uc mode)
      (invoke-handler im-mode-handler uc mode)))
 diff --git a/test/test-im.scm b/test/test-im.scm
-index 1f716c1..06effd4 100755
 --- a/test/test-im.scm
 +++ b/test/test-im.scm
 @@ -170,7 +170,7 @@
@@ -132,16 +135,15 @@ index 1f716c1..06effd4 100755
  		   #f)
  		 (uim '(retrieve-im 'test-im)))
     ;; subsequent registration that has different im-name will be
-@@ -233,6 +234,7 @@
+@@ -230,6 +231,7 @@
  		   #f
  		   #f
  		   #f
 +		   #f
- 		   #f)
- 		 (uim '(retrieve-im 'test-im2))))
- 
+ 		   #f
+ 		   #f
+ 		   #f
 diff --git a/test/test-lazy-load.scm b/test/test-lazy-load.scm
-index a5b1d37..2654cf9 100644
 --- a/test/test-lazy-load.scm
 +++ b/test/test-lazy-load.scm
 @@ -110,7 +110,8 @@
@@ -154,84 +156,106 @@ index a5b1d37..2654cf9 100644
                      '(retrieve-im 'py))
    (uim-eval '(im-set-init-handler! (retrieve-im 'py) init-handler))
  
-diff --git a/uim.desktop b/uim.desktop
-index 2b08a17..d4d4290 100644
---- a/uim.desktop
-+++ b/uim.desktop
-@@ -8,6 +8,6 @@ Comment[ja]=入力メソッド環境 (uim) を設定します
- Comment[ko]=uim 환경설정
- Keywords=input;method;
- Exec=uim-pref-gtk3
--Icon=/tmp/local/share/uim/pixmaps/uim-icon.png
-+Icon=/opt/uim-196/share/uim/pixmaps/uim-icon.png
- Terminal=false
- Categories=Settings;X-GNOME-PersonalSettings;
 diff --git a/uim/uim.c b/uim/uim.c
-index e5f974a..365d7c0 100644
 --- a/uim/uim.c
 +++ b/uim/uim.c
-@@ -353,6 +353,21 @@ uim_displace_context(uim_context uc)
-   UIM_CATCH_ERROR_END();
+@@ -354,6 +354,35 @@
  }
  
-+void
-+uim_set_cursor_location(uim_context uc, int x, int y, int width, int height)
+ void
++uim_set_cursor_location(uim_context uc, enum UCursorLocationOrigin origin,
++			int x, int y, int width, int height)
 +{
++  const char *origin_name;
++
++  switch (origin) {
++  case UCursorLocationOrigin_Screen:
++    origin_name = "screen";
++    break;
++  case UCursorLocationOrigin_Window:
++    origin_name = "window";
++    break;
++  default:
++    return;
++  }
++
 +  if (UIM_CATCH_ERROR_BEGIN())
 +    return;
 +
 +  assert(uim_scm_gc_any_contextp());
 +  assert(uc);
 +
-+  uim_scm_callf("cursor-location-handler", "piiii",
-+                uc, x, y, width, height);
++  uim_scm_callf("cursor-location-handler", "pyiiii",
++                uc, origin_name, x, y, width, height);
 +
 +  UIM_CATCH_ERROR_END();
 +}
 +
- void
++void
  uim_set_preedit_cb(uim_context uc,
  		   void (*clear_cb)(void *ptr),
+ 		   void (*pushback_cb)(void *ptr, int attr, const char *str),
 diff --git a/uim/uim.h b/uim/uim.h
-index 16a4a4a..170c98b 100644
 --- a/uim/uim.h
 +++ b/uim/uim.h
-@@ -633,6 +633,30 @@ uim_place_context(uim_context uc);
- void
+@@ -459,6 +459,12 @@
+   UTextOrigin_End         = 3   /* end of the text */
+ };
+ 
++/* what the location of the text cursor is relative to */
++enum UCursorLocationOrigin {
++  UCursorLocationOrigin_Screen = 0,  /* the screen */
++  UCursorLocationOrigin_Window = 1   /* the focused top level window */
++};
++
+ /*
+  * Text extent specifiers
+  *
+@@ -634,6 +640,40 @@
  uim_displace_context(uim_context uc);
  
-+/**
+ /**
 + * Notify input context of the location of the text cursor.
 + *
 + * A bridge calls this whenever it knows that the text cursor of the
 + * client has moved, so that an input method that shows its own windows
-+ * can place them at the cursor. The location is a rectangle in pixels
-+ * of the screen, that is, in the coordinates of the root window of the
-+ * X display that the client is on. A bridge that can't tell the
-+ * location on the screen, such as one for a Wayland client, doesn't
-+ * call this.
++ * can place them at the cursor. The location is a rectangle, and
++ * origin tells what it is relative to:
++ *
++ * - UCursorLocationOrigin_Screen: the screen, in pixels of the root
++ *   window of the X display that the client is on.
++ * - UCursorLocationOrigin_Window: the top level window that has the
++ *   focus, in logical pixels. A client of Wayland can't know where its
++ *   windows are on the screen. There, the origin is the top left of the
++ *   wl_surface, including the shadow if the client draws it. The input
++ *   method needs the help of the compositor to know the location on the
++ *   screen.
++ *
++ * A bridge uses UCursorLocationOrigin_Screen if it can.
 + *
 + * Only an input method that sets its cursor-location-handler is
 + * notified. The input context must not commit a string nor update the
 + * preedit.
 + *
 + * @param uc input context
++ * @param origin what the location is relative to
 + * @param x horizontal position of the left edge of the cursor
 + * @param y vertical position of the top edge of the cursor
 + * @param width width of the cursor (it may be 0)
 + * @param height height of the cursor
 + */
 +void
-+uim_set_cursor_location(uim_context uc, int x, int y, int width, int height);
++uim_set_cursor_location(uim_context uc, enum UCursorLocationOrigin origin,
++			int x, int y, int width, int height);
 +
- /**
++/**
   * Set callback functions to be called when the preedit string changes.
   * Preedit string is passed to applications by sequential calls of pushback_cb, between the calls of clear_cb and update_cb.
+  * Each callback's 1st argument "ptr" corresponds to the 1st argument of uim_create_context.
 diff --git a/xim/xim.h b/xim/xim.h
-index 6d99549..3007a36 100644
 --- a/xim/xim.h
 +++ b/xim/xim.h
-@@ -305,6 +305,7 @@ private:
+@@ -305,6 +305,7 @@
      void send_key_event(XKeyEvent *k);
      int lookup_style(unsigned long);
      void set_ic_attr(C16, C8 *, int);
@@ -240,10 +264,9 @@ index 6d99549..3007a36 100644
      
      Connection *mConn;
 diff --git a/xim/ximic.cpp b/xim/ximic.cpp
-index 558131f..ecf3ec3 100644
 --- a/xim/ximic.cpp
 +++ b/xim/ximic.cpp
-@@ -396,6 +396,8 @@ void XimIC::setFocus()
+@@ -396,6 +396,8 @@
  
      current_ic = this;
      mIsActive = true;
@@ -252,7 +275,7 @@ index 558131f..ecf3ec3 100644
      m_kkContext->focusIn();
  }
  
-@@ -555,6 +557,10 @@ void XimIC::set_ic_attr(C16 id, C8 *val, int len)
+@@ -555,6 +557,10 @@
      else
  	m_xatr.set_atr(id, val, mConn->byte_order());
  
@@ -263,7 +286,7 @@ index 558131f..ecf3ec3 100644
      if (mConvdisp)
  	mConvdisp->update_icxatr();
      else {
-@@ -569,6 +575,41 @@ void XimIC::set_ic_attr(C16 id, C8 *val, int len)
+@@ -569,6 +575,41 @@
      }
  }
  
@@ -298,7 +321,7 @@ index 558131f..ecf3ec3 100644
 +	    descent = extents->max_logical_extent.height - ascent;
 +	}
 +    }
-+    uim_set_cursor_location(m_kkContext->getUC(),
++    uim_set_cursor_location(m_kkContext->getUC(), UCursorLocationOrigin_Screen,
 +			    x, y - ascent, 0, ascent + descent);
 +}
 +

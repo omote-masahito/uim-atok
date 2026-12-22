@@ -1,0 +1,7 @@
+{
+  "uuid": "uim-atok@omote-masahito.github.io",
+  "name": "uim-atok",
+  "description": "Tells uim-atok where the focused Wayland window is, for ATOK's own windows to be shown at the text cursor.",
+  "shell-version": ["48"],
+  "url": "https://github.com/omote-masahito/uim-atok"
+}

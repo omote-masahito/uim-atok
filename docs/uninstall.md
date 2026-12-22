@@ -16,6 +16,7 @@ uim-module-manager --unregister atok --path ~/.uim.d/plugin; rm ~/.uim.d/plugin/
 pkill -u "$(id -u)" -f 'uim-atok-helper-direct --engine'
 sudo rm -f /usr/local/libexec/uim-atok-helper* /usr/local/libexec/uim-atok-aux /usr/local/bin/uim-atok-tool
 sudo rm -rf /usr/local/share/uim-atok /usr/local/share/doc/uim-atok /usr/local/lib/uim-atok
+sudo rm -rf /usr/local/share/gnome-shell/extensions/uim-atok@omote-masahito.github.io
 
 sudo apt-get remove libpangox-1.0-0:i386  # --aux で入れたとき。GTK+ 2 などは apt autoremove で
 ```

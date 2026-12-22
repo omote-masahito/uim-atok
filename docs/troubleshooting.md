@@ -71,7 +71,10 @@ id -nG | tr ' ' '\n' | grep -x iiim   # このセッションがグループ iii
 - `echo hello | /usr/local/libexec/uim-atok-helper-direct` の応答に `(spot . #t)` があるか。
 - ATOK パレットが出ているか（パレットが出ていない入力欄では、ATOK は候補を uim に渡します）。
 - `~/.uim` で `atok-native-windows?` を `#f` にしていないか。
-- Wayland で動いているアプリケーションではないか（GTK+ 3 なら `GDK_BACKEND=x11` で X にできます）。
+- Wayland で動いているアプリケーションでは、GNOME Shell の拡張が要ります（[ATOK 自身の候補窓](windows.md)）。
+  そのアプリケーションにフォーカスがある間に `cat "$XDG_RUNTIME_DIR/uim-atok/focus-window"` で 4 つの数が出るか、
+  `gnome-extensions info uim-atok@omote-masahito.github.io` の状態が ACTIVE か。
+  GNOME でなければ、GTK+ 3 なら `GDK_BACKEND=x11` で X にできます。
 
 ATOK 自身の候補ウィンドウが画面の左上に出るとき（0.5.0）：0.4.5 以前の `uim-atok-aux` が動いています。
 `pkill -f 'uim-atok-aux.*palette'` で止めてください（次にフォーカスを得たときに起動し直します）。

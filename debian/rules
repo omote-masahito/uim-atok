@@ -52,6 +52,8 @@ override_dh_auto_install-indep:
 	$(TO_USR) tools/uim-atok-tool > debian/uim-atok/usr/bin/uim-atok-tool
 	chmod 755 debian/uim-atok/usr/bin/uim-atok-tool
 	install -m 755 tools/migrate-userdata.sh debian/uim-atok/usr/share/uim-atok/migrate-userdata.sh
+	install -d debian/uim-atok/usr/share/gnome-shell/extensions
+	cp -r gnome-shell/uim-atok@omote-masahito.github.io debian/uim-atok/usr/share/gnome-shell/extensions/
 	install -D -m 755 tools/atokx3-install debian/atokx3-installer/usr/sbin/atokx3-install
 	install -D -m 644 tools/atokx3-media.sh debian/atokx3-installer/usr/share/atokx3-installer/atokx3-media.sh
 	! grep -n /usr/local debian/uim-atok/usr/share/uim/atok.scm debian/uim-atok/usr/bin/uim-atok-tool
