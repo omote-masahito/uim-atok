@@ -104,6 +104,19 @@ dpkg に `iiimf-server` が登録されている場合は、その登録は残�
 - 中継を見る：direct 方式は `atok-helper-args` に `"--trace-aux"`（エンジンのログに出ます）。
   iiimd 方式は、アプリケーションの環境に `UIM_ATOK_TRACE_AUX=/tmp/ファイル名`（helper がそのファイルに書きます）。
 
+## uim-atok を入れ直したのに、動作が変わらない
+
+パレットの常駐プログラムもエンジンも、入れ直す前のものが動き続けます。入れ直したら、変換を確定してから両方を止めてください。
+
+```sh
+pkill -u "$(id -u)" -f 'uim-atok-aux.*palette'
+pkill -u "$(id -u)" -f 'uim-atok-helper-direct --engine'
+```
+
+エンジンは次のキーで、パレットは次にアプリがフォーカスを得たときに、新しいものが起動します（同じアプリからのパレットの起動は 30 秒に 1 回まで）。
+エンジンを止めると変換中の文字は失われます。
+`atok.scm` を変えたときは、アプリも起動し直してください。
+
 ## テストプログラムのビルド
 
 `test/uimtest.c` のビルド：`gcc -o test/uimtest test/uimtest.c $(pkg-config --cflags --libs uim)`

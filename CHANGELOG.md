@@ -25,6 +25,9 @@ CHANGELOG-pre-release.md (in Japanese).
   high as their text needs.
 * The window of the homonym usage no longer comes back, and stays, after the
   candidate window was closed.
+* direct: the engine no longer crashes now and then, losing the
+  composition, after ATOK's windows (`uim-atok-aux`) and the applications
+  were restarted together.
 * No more warnings when ATOK's palette is dragged and when the character
   palette is opened.
 

@@ -940,6 +940,26 @@ static iml_session_t *le_create_session(Ctx *c)
     return s;
 }
 
+/* A session of our own that is there as long as the engine.  When the last
+ * session goes, ATOK closes its desktop with the dictionaries; after it is
+ * opened again, looking up the electronic dictionary (for the notes on a
+ * candidate) now and then calls into an object that is gone (SIGSEGV in
+ * atokx3rt.so, observed with 20.0.1.0).  All sessions go when ATOK's
+ * windows and the applications are restarted together. */
+static Ctx keeper;
+static void le_keep(void)
+{
+    Result r;
+    if (keeper.s) return;
+    memset(&keeper, 0, sizeof(keeper));
+    result_init(&r);
+    cur_result = &r;
+    keeper.s = le_create_session(&keeper);
+    cur_ctx = NULL; cur_result = NULL;
+    result_free(&r);
+    if (!keeper.s) logmsg("cannot create the engine's own ATOK input context");
+}
+
 static int le_set(Ctx *c, int id)
 {
     IMArg a;
@@ -978,7 +998,7 @@ static void ctx_destroy(Ctx *c)
     Result *saved_result = cur_result;
     cur_ctx = c; cur_result = NULL;
     /* closes the LE's desktop (and with it the user's dictionaries) when
-     * this was the last session */
+     * this was the last session: that is `keeper', on the way out */
     if (c->s) if_DestroySC(c->s);
     cur_ctx = saved_ctx; cur_result = saved_result;
     if (aux_owner == c) aux_owner = NULL;
@@ -1154,6 +1174,7 @@ static void cmd_new(Client *cl, Buf *b)
     cur_ctx = NULL; cur_result = NULL;
     if (c->s->desktop->session_count == 1)
         logmsg("desktop opened for %s (%ld ms)", user_name, now_ms() - t0);
+    le_keep();
 
     r.consumed = 1;
     respond_state(b, c, &r, 1);
@@ -1540,6 +1561,7 @@ EngCtx *eng_ctx_new(void *owner, int ic, const char **why)
     }
     cur_ctx = NULL; cur_result = NULL;
     result_free(&r);
+    if (c) le_keep();
     return c;
 }
 
@@ -1860,6 +1882,7 @@ int engine_main(int argc, char **argv)
     iiimp_close();
     for (i = 0; i < MAX_CLIENTS; i++)
         if (clients[i].fd >= 0) client_drop(&clients[i]);
+    if (keeper.s) ctx_destroy(&keeper);
     if (If) if_CloseIF(If, True);
     logmsg("closed");
     return 0;           /* the lock goes with the process */
