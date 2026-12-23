@@ -169,11 +169,13 @@ static struct note {
     int x, y, moved, w, h;
     int *text;                      /* the GtkDrawingArea of the text, NULL once it is destroyed */
     int text_h;                     /* and the height ATOK gives it */
+    int chars, chars_h;             /* homonym usage: its length, and the window's height for it */
     unsigned timer;
 } notes[4];
 
 /* fields of GtkWidget, in ints (i386) */
-#define ALLOC_W 11
+#define FLAGS 3
+#define VISIBLE (1 << 8)
 #define ALLOC_H 12
 #define PARENT 14
 static struct { void *win; int x; } cand;   /* the last other window moved: the candidates */
@@ -223,24 +225,80 @@ static void place(struct note *n)
     real_move(n->win, x < 0 ? 0 : x, y < 0 ? 0 : y);
 }
 
-/* How much higher than the text the place for it is (less: negative); the
- * place is GtkJViewport, which has a frame of 2 pixels.  0 if unknown. */
-static int spare_height(struct note *n)
+/* Is WIDGET shown in WIN?  The window has a page for the notes and one for
+ * the homonym usage, and shows one of them. */
+static int shown_in(int *widget, void *win)
 {
-    int *port = n->text ? (int *)n->text[PARENT] : NULL;
-    if (!port || port[ALLOC_H] <= 4 || n->text_h <= 0) return 0;
-    return port[ALLOC_H] - 4 - n->text_h;
+    for (; widget; widget = (int *)widget[PARENT]) {
+        if (widget == win) return 1;
+        if (!(widget[FLAGS] & VISIBLE)) return 0;
+    }
+    return 0;
+}
+
+/* the GtkTextView of the homonym usage, if that is what WIN shows */
+struct search { void *win, *found; };
+static void look_for_usage(void *widget, void *data)
+{
+    static GType (*view_type)(void), (*container_type)(void);
+    static int (*is_a)(void *, GType);
+    static void (*forall)(void *, void (*)(void *, void *), void *);
+    struct search *s = data;
+    if (!view_type) {
+        view_type = (GType (*)(void))dlsym(RTLD_DEFAULT, "gtk_text_view_get_type");
+        container_type = (GType (*)(void))dlsym(RTLD_DEFAULT, "gtk_container_get_type");
+        is_a = (int (*)(void *, GType))dlsym(RTLD_DEFAULT, "g_type_check_instance_is_a");
+        forall = (void (*)(void *, void (*)(void *, void *), void *))dlsym(RTLD_DEFAULT, "gtk_container_forall");
+    }
+    if (s->found || !view_type || !container_type || !is_a || !forall) return;
+    if (widget != s->win && !(((int *)widget)[FLAGS] & VISIBLE)) return;
+    if (is_a(widget, view_type())) s->found = widget;
+    else if (is_a(widget, container_type())) forall(widget, look_for_usage, s);
+}
+
+/* the length of the text of VIEW, and the height that it takes */
+static int usage_text(void *view, int *height)
+{
+    void *(*get_buffer)(void *) = (void *(*)(void *))dlsym(RTLD_DEFAULT, "gtk_text_view_get_buffer");
+    int (*char_count)(void *) = (int (*)(void *))dlsym(RTLD_DEFAULT, "gtk_text_buffer_get_char_count");
+    void (*end_iter)(void *, void *) = (void (*)(void *, void *))dlsym(RTLD_DEFAULT, "gtk_text_buffer_get_end_iter");
+    void (*yrange)(void *, void *, int *, int *) =
+        (void (*)(void *, void *, int *, int *))dlsym(RTLD_DEFAULT, "gtk_text_view_get_line_yrange");
+    void *iter[32];                 /* GtkTextIter is 14 of them */
+    void *buffer;
+    int y = 0, h = 0;
+    if (!get_buffer || !char_count || !end_iter || !yrange || !(buffer = get_buffer(view))) return 0;
+    end_iter(buffer, iter);
+    yrange(view, iter, &y, &h);
+    *height = y + h;
+    return char_count(buffer);
 }
 
 /* ATOK asks for the most height when the text did not fit the window as it
- * was, and does not always look again.  The rest is cut off here. */
+ * was, and does not always look again.  What is too much is cut off here. */
 static int shrink(void *data)
 {
     struct note *n = data;
-    int spare = spare_height(n);
+    struct search s = { n->win, NULL };
+    int h = n->h, chars, text, sw, sh;
+    double scale;
+
     n->timer = 0;
-    if (spare > 0 && spare < n->h && ((int *)n->win)[ALLOC_H] == n->h) {
-        n->h -= spare;
+    if (((int *)n->win)[ALLOC_H] != n->h || (scale = screen_scale(n->win, &sw, &sh)) <= 1) return 0;
+    if (n->text && shown_in(n->text, n->win)) {
+        int *port = (int *)n->text[PARENT];     /* GtkJViewport, with a frame of 2 pixels */
+        if (n->text_h > 0 && port[ALLOC_H] - 4 > n->text_h) h -= port[ALLOC_H] - 4 - n->text_h;
+    } else {
+        look_for_usage(n->win, &s);
+        if (s.found && (chars = usage_text(s.found, &text)) > 0 && text > 0) {
+            if (((int *)s.found)[ALLOC_H] > text) h -= ((int *)s.found)[ALLOC_H] - text;
+            if (h > (int)(NOTE_MAX_HEIGHT * scale)) h = (int)(NOTE_MAX_HEIGHT * scale);
+            n->chars = chars;
+            n->chars_h = h;
+        }
+    }
+    if (h > 0 && h < n->h) {
+        n->h = h;
         real_resize(n->win, n->w, n->h);
         place(n);
     }
@@ -268,6 +326,16 @@ void gtk_window_resize(void *win, int width, int height)
      * NOTE_MAX_HEIGHT once the window is) */
     max = (int)(NOTE_MAX_HEIGHT * s * NOTE_ROOM);
     n->h = height == NOTE_MAX_HEIGHT || height > max ? max : height;
+    if (height == NOTE_MAX_HEIGHT && !(n->text && shown_in(n->text, win))) {
+        /* homonym usage: the height found for the same text, if there is one */
+        struct search f = { win, NULL };
+        int text;
+        look_for_usage(win, &f);
+        if (f.found) {
+            n->h = (int)(NOTE_MAX_HEIGHT * s);
+            if (n->chars > 0 && usage_text(f.found, &text) == n->chars && n->chars_h < n->h) n->h = n->chars_h;
+        }
+    }
     if (n->w > sw) n->w = sw;
     if (n->h > sh) n->h = sh;
     real_resize(win, n->w, n->h);
@@ -275,7 +343,7 @@ void gtk_window_resize(void *win, int width, int height)
     if (!n->timer) {
         unsigned (*add)(unsigned, int (*)(void *), void *) =
             (unsigned (*)(unsigned, int (*)(void *), void *))dlsym(RTLD_DEFAULT, "g_timeout_add");
-        if (add) n->timer = add(50, shrink, n);
+        if (add) n->timer = add(100, shrink, n);
     }
 }
 

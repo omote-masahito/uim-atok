@@ -21,8 +21,8 @@ CHANGELOG-pre-release.md (in Japanese).
 * Fix a crash of ATOK's windows after "next page" ([End]) of the notes
   window with GTK+ 2.24 (`uim-atok-gtkfix.so`).
 * ATOK's palette and the buttons of its windows also grow with the
-  resolution of the fonts, and the notes window is as high as the notes
-  need.
+  resolution of the fonts, and the notes and homonym usage windows are as
+  high as their text needs.
 * No more warnings when ATOK's palette is dragged and when the character
   palette is opened.
 
