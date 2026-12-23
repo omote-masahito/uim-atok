@@ -23,6 +23,8 @@ CHANGELOG-pre-release.md (in Japanese).
 * ATOK's palette and the buttons of its windows also grow with the
   resolution of the fonts, and the notes and homonym usage windows are as
   high as their text needs.
+* The window of the homonym usage no longer comes back, and stays, after the
+  candidate window was closed.
 * No more warnings when ATOK's palette is dragged and when the character
   palette is opened.
 

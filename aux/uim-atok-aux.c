@@ -1242,6 +1242,12 @@ static void source_frame(Source *src, uint32_t op, uint32_t ctx, uint32_t arg, c
         if (k >= 0) {
             free(v->shown[k]);
             v->shown[k] = NULL;
+            if (k == 0 && !show) {
+                /* the homonym usage goes with the candidate window, and
+                 * ATOK does not say so (observed) */
+                free(v->shown[1]);
+                v->shown[1] = NULL;
+            }
             if (show && (v->shown[k] = malloc(len)) != NULL) {
                 memcpy(v->shown[k], body, len);
                 v->shown_len[k] = len;
