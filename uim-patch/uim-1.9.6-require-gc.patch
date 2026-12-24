@@ -1,0 +1,31 @@
+Keep the argument of (require) alive while the file is loaded
+
+SigScheme's GC is conservative, but it recognizes only a tagged reference to a
+cell.  In scm_p_require(), an optimizing compiler (seen with gcc 14 -O2 on
+amd64) keeps only the untagged pointer to the string's cell while the file is
+loaded.  If the GC runs then and the string has no other reference, it is
+collected in use, and the make_loaded_str() that follows reads a freed or
+reused cell: SIGSEGV in strlen().  Whether it happens depends on when the GC
+runs; a LD_LIBRARY_PATH moves that, since scm/dynlib.scm makes a list of it.
+
+--- a/sigscheme/src/module-sscm-ext.c
++++ b/sigscheme/src/module-sscm-ext.c
+@@ -235,6 +235,10 @@
+ SCM_EXPORT ScmObj
+ scm_p_require(ScmObj filename)
+ {
++    /* The conservative GC recognizes only a tagged reference.  Without this,
++     * a compiler may keep nothing but the untagged pointer to the cell while
++     * the file is loaded, and the string is collected in use. */
++    volatile ScmObj filename_root = filename;
+ #if SCM_COMPAT_SIOD
+     ScmObj loaded_str, retsym;
+ #endif
+@@ -243,6 +247,7 @@
+     ENSURE_STRING(filename);
+ 
+     scm_require_internal(SCM_STRING_STR(filename));
++    filename = filename_root;
+ 
+ #if SCM_COMPAT_SIOD
+     loaded_str = make_loaded_str(SCM_STRING_STR(filename));

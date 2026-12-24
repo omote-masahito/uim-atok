@@ -20,9 +20,10 @@ pkill -x uim-xim; /opt/uim-196/bin/uim-xim &   # uim-xim をこの uim のもの
   （GTK+ 2、Qt、uim-fep、uim.el、辞書ユーティリティは作りません）。`/opt/uim-196` を消せば元に戻ります。
 - `apt-get source` には trixie の deb-src の行が要ります。展開済みのソースがあれば、そのディレクトリを引数に渡せます。
 - `uim-cursor-run` は `GTK_IM_MODULE_FILE` を `/opt/uim-196` のモジュールの一覧に向けてから、コマンドを起動します。
-- **`LD_LIBRARY_PATH` を `/opt/uim-196` のライブラリに向けないでください。**こうして作った uim は、`LD_LIBRARY_PATH` が設定されていると、
-  起動時に Scheme のファイルを読むところで落ちました（`uim-sh` でも、システムの `uim-sh` にこのライブラリを読ませても。システムの uim だけのときは落ちません。原因は調べていません）。
-  `/opt/uim-196` のプログラムとモジュールは、RUNPATH で自分のライブラリを見つけます。
+- `/opt/uim-196` のプログラムとモジュールは、RUNPATH で自分のライブラリを見つけます。`LD_LIBRARY_PATH` は要りません。
+- **`uim-1.9.6-require-gc.patch` より前に作った `/opt/uim-196` は、作り直してください。**
+  `LD_LIBRARY_PATH` が設定されたアプリケーション（値は問いません）で、起動時に落ちることがあります。
+  uim の Scheme 処理系の GC が、`require` で読み込み中のファイル名を使用中に回収するためです。
 - uim-atok は`install-user.sh` をやり直してください（`atok.scm` が変わったため）。direct 方式では古いエンジンが残らないよう、ログインし直すのが確実です。
 
 ## Wayland のアプリケーションで使う（GNOME Shell）
