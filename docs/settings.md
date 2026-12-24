@@ -21,6 +21,8 @@
   ```
   後半の設定は[単語登録と文字パレット](aux.md)、[ATOK パレット](palette.md)、[候補窓](windows.md)で説明します。
 - `atok-helper-args` に入れられるオプション。相手の方式のオプションは無視されます。
+  ATOK 自身の窓（`uim-atok-tool`）を `atok.scm` が開くときにも引き継がれます。
+  シェルから開くときは `uim-atok-tool property -- --data-dir /path` のように `--` の後に書きます。
   - 両方：
     - `"--no-sandbox"`：サンドボックスを使わない（切り分け用）。
     - `"--require-sandbox"`：起動時に隔離を必須にする。direct で起動済みのエンジンに接続するときの[注意点](security.md)を参照。

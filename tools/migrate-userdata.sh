@@ -37,7 +37,10 @@ if [ "$(id -u)" = 0 ]; then
 fi
 ME=$(id -un)
 IIIMD_DATA=/var/lib/iiim/le/atokx3/users/$ME
-BASE=${UIM_ATOK_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/uim-atok}
+# as the engine has it: a path that is not absolute does not count
+BASE=$HOME/.local/share/uim-atok
+case ${XDG_DATA_HOME:-} in /*) BASE=$XDG_DATA_HOME/uim-atok ;; esac
+case ${UIM_ATOK_DATA:-} in /*) BASE=$UIM_ATOK_DATA ;; esac
 DIRECT_DATA=$BASE/$ME
 
 # iiimd writes its files while somebody types (and reads them when the
@@ -87,6 +90,13 @@ else
     fi
     if ! id iiim >/dev/null 2>&1; then
         echo "there is no user iiim: the iiimd backend is not installed" >&2
+        exit 1
+    fi
+    # iiimd (user iiim) would follow them to other places than you do
+    links=$(find "$DIRECT_DATA" -type l)
+    if [ -n "$links" ]; then
+        echo "not copied: the data has symbolic links, which iiimd cannot use as you do:" >&2
+        echo "$links" >&2
         exit 1
     fi
     if sudo test -e "$IIIMD_DATA"; then

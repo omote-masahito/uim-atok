@@ -30,6 +30,9 @@ if [ "${1:-}" = "--options" ]; then
     exit 0
 fi
 
+# what is in /tmp is done as the user: root would follow what others put there
+as_user() { runuser -u "$WHO" -- "$@"; }
+
 stop_iiimd() {
     if [ -d /run/systemd/system ]; then systemctl stop iiimd-atok; else pkill -x iiimd || true; fi
 }
@@ -55,7 +58,7 @@ pkill -u "$WHO_UID" -f "uim-atok-helper-direct --engine .*$TMP/" 2>/dev/null || 
 
 stop_iiimd
 if [ "${1:-}" = "--restore" ]; then
-    rm -rf "$TMP"
+    as_user rm -rf "$TMP"
     if [ -d "$SAVED" ]; then
         rm -rf "$OLD"
         mv "$SAVED" "$OLD"
@@ -69,7 +72,8 @@ if [ -d "$OLD" ] && [ ! -d "$SAVED" ]; then
     mv "$OLD" "$SAVED"
     echo "your iiimd-side learning data is now in $SAVED (--restore puts it back)" >&2
 fi
-rm -rf "$OLD" "$TMP"
-install -d -m 700 -o "$WHO" -g "$(id -g "$WHO")" "$TMP" "$TMP/rt"
+rm -rf "$OLD"
+as_user rm -rf "$TMP"
+as_user mkdir -m 700 "$TMP" "$TMP/rt"
 start_iiimd
 sleep 0.3

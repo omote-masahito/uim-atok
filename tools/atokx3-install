@@ -345,7 +345,9 @@ apt-get update
 
 # apt-get -y ARGS, after a look at what it would remove
 apt_run() {
-    removals=$(LC_ALL=C apt-get -s "$@" | awk '$1 == "Remv" { print "  " $2 }')
+    # on its own first: a failure of apt-get is not to pass for "nothing"
+    plan=$(LC_ALL=C apt-get -s "$@") || { echo "apt-get cannot install the packages (above)" >&2; exit 1; }
+    removals=$(echo "$plan" | awk '$1 == "Remv" { print "  " $2 }')
     if [ -n "$removals" ] && [ "${ATOKX3_ALLOW_REMOVE:-0}" != 1 ]; then
         echo "installing would REMOVE these packages:" >&2
         echo "$removals" >&2

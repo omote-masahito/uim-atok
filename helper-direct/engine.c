@@ -470,17 +470,18 @@ static int aux_pending_len;
 static long aux_pending_at;
 /* ATOK's windows belong to the context they were opened from, and so does
  * what they commit: atok.scm names that context ("auxowner") before it
- * starts uim-atok-tool.  Text is kept for the owner of the moment; with no
- * owner (the window was opened from a shell, or the owner has gone) it is
- * for whoever asks first. */
+ * opens one.  Text for the owner of the moment is kept on its context
+ * (pend_add), where no other gets it and with which it goes; with no owner
+ * (the window was opened from a shell, or the owner has gone) it is kept
+ * here, for whoever asks first. */
 static Ctx *aux_owner;
-static Ctx *aux_pending_owner;
+static void pend_add(Ctx *c, const UTFCHAR *s, int len);
 
 static void aux_pending_add(const UTFCHAR *s, int len)
 {
     if (!s || len <= 0) return;
+    if (aux_owner) { pend_add(aux_owner, s, len); return; }
     if (aux_pending_len && now_ms() - aux_pending_at > AUX_PENDING_MS) aux_pending_len = 0;
-    aux_pending_owner = aux_owner;
     if (len > AUX_PENDING_MAX - aux_pending_len) len = AUX_PENDING_MAX - aux_pending_len;
     memcpy(aux_pending + aux_pending_len, s, sizeof(UTFCHAR) * (size_t)len);
     aux_pending_len += len;
@@ -651,8 +652,9 @@ static void started_set(Ctx *c, const char *name, int on)
     else if (strncmp(c->started[slot], name, sizeof(c->started[slot])) == 0) c->started[slot][0] = '\0';
 }
 
-/* text committed on a helper's context outside a request of its
- * application (an aux setvalues from the host: the character palette) */
+/* text for a helper's context from outside a request of its application:
+ * committed on it (an aux setvalues from the host: the character palette),
+ * or on uim-atok-aux's while this one owns ATOK's windows (aux_owner) */
 static void pend_add(Ctx *c, const UTFCHAR *s, int len)
 {
     UTFCHAR *p;
@@ -1002,7 +1004,6 @@ static void ctx_destroy(Ctx *c)
     if (c->s) if_DestroySC(c->s);
     cur_ctx = saved_ctx; cur_result = saved_result;
     if (aux_owner == c) aux_owner = NULL;
-    if (aux_pending_owner == c) aux_pending_owner = NULL;
     if (r && c->relay_gen == r->gen) {
         relay_begin(&relay_out, RELAY_GONE, (uint32_t)c->id, 0);
         relay_put(r);
@@ -1268,9 +1269,9 @@ static void handle_line(Client *cl, char *line, Buf *b)
 
     result_init(&r);
     cur_ctx = c; cur_result = &r;
-    /* what the character palette left for the application: on a
-     * context of uim-atok-aux (aux_pending), or on this one (pend) */
-    if (aux_pending_len && (!aux_pending_owner || aux_pending_owner == c)
+    /* what the character palette left: for nobody in particular
+     * (aux_pending), or for this context (pend) */
+    if (aux_pending_len
         && (strcmp(cmd, "key") == 0 || strcmp(cmd, "focus") == 0 || strcmp(cmd, "poll") == 0)) {
         if (now_ms() - aux_pending_at <= AUX_PENDING_MS && u16_set(&r.commit[r.ncommit], aux_pending, aux_pending_len))
             r.ncommit++;
@@ -1792,6 +1793,11 @@ int engine_main(int argc, char **argv)
         usleep(100 * 1000);
     }
 
+    /* An engine with other user data may serve this runtime directory: its
+     * clients would be cut off from it, and it would take our socket away
+     * when it leaves. */
+    if (socket_served(&sa))
+        return start_failed("another engine, with other ATOK user data than %s, serves %s", datadir, sockpath);
     unlink(sockpath);                   /* we hold the lock: whatever is there is stale */
     lfd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (lfd < 0 || bind(lfd, (struct sockaddr *)&sa, sizeof(sa)) != 0 || listen(lfd, 32) != 0)

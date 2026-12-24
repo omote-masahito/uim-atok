@@ -276,7 +276,9 @@ apt-get update
 # conflicts with the gcc-*-linux-gnu cross compilers, for one, and
 # "apt-get -y" removes without asking.
 apt_install() {
-    removals=$(LC_ALL=C apt-get -s install "$@" | awk '$1 == "Remv" { print "  " $2 }')
+    # on its own first: a failure of apt-get is not to pass for "nothing"
+    plan=$(LC_ALL=C apt-get -s install "$@") || { echo "apt-get cannot install the packages (above)" >&2; exit 1; }
+    removals=$(echo "$plan" | awk '$1 == "Remv" { print "  " $2 }')
     if [ -n "$removals" ] && [ "${UIM_ATOK_ALLOW_REMOVE:-0}" != 1 ]; then
         echo "installing the dependencies would REMOVE these packages:" >&2
         echo "$removals" >&2

@@ -162,11 +162,32 @@ check_update_tarball() {
     fi
 }
 
+# What the tarballs of ATOK X3 and its IIIMF hold: whole member paths,
+# without a leading ./ and a trailing /
+MEDIA_MEMBERS='etc|etc/opt|etc/opt/atokx3(/.*)?|etc/iiim(/.*)?|opt|opt/atokx3(/.*)?'
+MEDIA_MEMBERS="$MEDIA_MEMBERS|usr|usr/bin|usr/bin/(iiimd|iiimf-[^/]*)|usr/include|usr/include/iiim(/.*)?"
+MEDIA_MEMBERS="$MEDIA_MEMBERS|usr/lib|usr/lib/iiim(/.*)?|usr/lib/libiiim[^/]*|usr/lib/pkgconfig|usr/lib/pkgconfig/iiimf-[^/]*"
+MEDIA_MEMBERS="$MEDIA_MEMBERS|usr/libexec|usr/libexec/iiimf-[^/]*|usr/share|usr/share/iiim(/.*)?"
+MEDIA_MEMBERS="$MEDIA_MEMBERS|var|var/(log|run)|var/(log|run)/iiim(/.*)?"
+
 # Look at a tarball before anything is written: it is unpacked over /.
 check_tarball() {
     echo "  $1"
+    tar tzf "$1" >/dev/null || { echo "refusing $1: cannot read it" >&2; exit 1; }
     if tar tzf "$1" | grep -E -q '(^|/)\.\.(/|$)'; then
         echo "refusing $1: it has a member path containing '..'" >&2
+        exit 1
+    fi
+    bad=$(tar tzf "$1" | sed -e 's|^\./||' -e 's|/$||' -e '/^$/d' | grep -v -x -E "$MEDIA_MEMBERS" | head -n 3) || true
+    if [ -n "$bad" ]; then
+        echo "refusing $1: it has files that are not ATOK X3's or its IIIMF's:" >&2
+        echo "$bad" >&2
+        exit 1
+    fi
+    # links lead to a name beside them (libiiimp.so): one that leads
+    # elsewhere could take what is unpacked next out of the places above
+    if LC_ALL=C tar tvzf "$1" | grep -E -q '^h|^l.* -> (.*/.*|\.\.?)$'; then
+        echo "refusing $1: it has a link that leads out of its directory" >&2
         exit 1
     fi
     tops=$(tar tzf "$1" | sed -e 's|^\./||' -e 's|/.*||' | sort -u | tr '\n' ' ')

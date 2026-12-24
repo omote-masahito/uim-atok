@@ -8,6 +8,7 @@
 #   uim-atok-tool [--backend direct|iiimd] [--gtk-fix auto|on|off]
 #                 [--palette-window on|off] [--status-window on|off]
 #                 [--verbose] property|regword|charpalette|palette
+#                 [-- HELPER-OPTION...]
 #
 #     property     ATOK properties (settings)
 #     regword      word registration
@@ -28,6 +29,10 @@
 # --backend says which ATOK: the direct helper's engine or iiimd's.  Left
 # out, it is what atok.scm picks: ~/.uim's atok-backend if it sets one, else
 # direct if that helper is installed, else iiimd.
+#
+# HELPER-OPTIONs are those that the helper runs with, where atok.scm has
+# any (atok-helper-args): the window belongs to the same ATOK only with the
+# same --data-dir and --runtime-dir (direct) or --server (iiimd).
 #
 # --gtk-fix: on GTK+ 2.15 and later, ATOK's notes and homonym usage windows
 # lay out their rows side by side, and its palette does not turn vertical,
@@ -62,7 +67,7 @@ VERBOSE=
 CMD=
 
 usage() {
-    sed -n '6,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '6,17p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 }
 
@@ -81,6 +86,7 @@ while [ $# -gt 0 ]; do
         --status-window=*) STATUSWIN=${1#--status-window=}; shift ;;
         --verbose) VERBOSE=--verbose; shift ;;
         -h|--help) usage ;;
+        --) shift; break ;;             # the helper's options stay in "$@"
         -*) echo "uim-atok-tool: unknown option $1" >&2; usage ;;
         *) [ -z "$CMD" ] || usage; CMD=$1; shift ;;
     esac
@@ -192,13 +198,27 @@ preload() {
     fi
 }
 
+# what of the helper's options concerns uim-atok-aux, too
+RTDIR=
+ALLOW_TCP=
+prev=
+for a in "$@"; do
+    case $prev in
+        --server) UIM_ATOK_IIIMD=$a; prev=; continue ;;
+        --runtime-dir) RTDIR=$a; prev=; continue ;;
+        --data-dir|--idle|--le|--im) prev=; continue ;;
+    esac
+    [ "$a" != --allow-tcp ] || ALLOW_TCP=--allow-tcp
+    prev=$a
+done
+
 case $BACKEND in
     direct)
         [ -x "$LIBEXEC/uim-atok-helper-direct" ] || fail "$LIBEXEC/uim-atok-helper-direct is not installed"
         # an engine of ours, started if none runs; it stays while the windows are connected
-        SOCK=$("$LIBEXEC/uim-atok-helper-direct" --start-engine) || exit 1
+        SOCK=$("$LIBEXEC/uim-atok-helper-direct" --start-engine "$@") || exit 1
         preload
-        exec "$AUX" $VERBOSE --no-spool --server "$SOCK" "$CMD"
+        exec "$AUX" $VERBOSE ${RTDIR:+--runtime-dir "$RTDIR"} --no-spool --server "$SOCK" "$CMD"
         ;;
     iiimd)
         # iiimd's socket: UIM_ATOK_IIIMD as for the helper, else the library's default
@@ -206,9 +226,9 @@ case $BACKEND in
         preload
         if [ -n "${UIM_ATOK_IIIMD:-}" ]; then
             if [ -d "$UIM_ATOK_IIIMD" ]; then UIM_ATOK_IIIMD=${UIM_ATOK_IIIMD%/},9010; fi
-            exec "$AUX" $VERBOSE --server "$UIM_ATOK_IIIMD" "$CMD"
+            exec "$AUX" $VERBOSE $ALLOW_TCP --server "$UIM_ATOK_IIIMD" "$CMD"
         fi
-        exec "$AUX" $VERBOSE "$CMD"
+        exec "$AUX" $VERBOSE $ALLOW_TCP "$CMD"
         ;;
     *)
         fail "--backend must be direct or iiimd"

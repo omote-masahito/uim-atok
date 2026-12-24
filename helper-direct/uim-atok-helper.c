@@ -368,9 +368,10 @@ static int relay_main(void)
         if (!ensure_connected(&why)) {
             if (strcmp(cmd, "hello") == 0) {
                 /* uim asks this once, to see that the helper runs; the
-                 * engine's trouble is reported on `new' */
+                 * engine's trouble is reported on `new'.  The features are
+                 * those of the engine that a later request starts. */
                 printf("((uim-atok-helper . #t) (version . \"" HELPER_VERSION "\")"
-                       " (sandbox . unknown) (engine . direct))\n");
+                       " (sandbox . unknown) (engine . direct) (aux-relay . #t) (spot . #t))\n");
                 fflush(stdout);
             } else {
                 put_error(why, "no-server");

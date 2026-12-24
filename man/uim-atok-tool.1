@@ -11,6 +11,7 @@ uim-atok-tool \- open one of ATOK X3's own windows
 .RB [ \-\-status-window " on|off]"
 .RB [ \-\-verbose ]
 .B property|regword|charpalette|palette
+.RB [ \-\- " \fIHELPER-OPTION\fR...]"
 .SH DESCRIPTION
 .B uim-atok-tool
 opens one of ATOK X3's own windows for the ATOK that uim-atok types with:
@@ -55,5 +56,14 @@ ATOK 20.0.3.0).
 .TP
 .B \-\-verbose
 Say what is done, on the standard error.
+.TP
+.BR \-\- " \fIHELPER-OPTION\fR..."
+The options that the helper runs with
+.RI ( atok-helper-args
+in
+.IR ~/.uim ).
+The atok input method gives them by itself.
+From a shell they are needed where the helper has a \-\-data\-dir,
+\-\-runtime\-dir or \-\-server of its own.
 .SH SEE ALSO
 .IR /usr/share/doc/uim-atok/README.md

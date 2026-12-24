@@ -106,6 +106,7 @@ if [ $# -gt 0 ]; then
     run "$@" &
 else
     run GDK_BACKEND=wayland GTKVIEW_TITLE=atok-wayland GTKVIEW_LOG="$TMP/wayland.log" "$TMP/gtkview" &
+    sleep 1     # else each may start a uim-helper-server, and one is out of reach
     run GDK_BACKEND=x11 GTKVIEW_TITLE=atok-x11 GTKVIEW_POS=100,480 GTKVIEW_LOG="$TMP/x11.log" "$TMP/gtkview" &
 fi
 echo "directory: $TMP (*.log: the text of the windows, rt/uim-atok/engine.log)"

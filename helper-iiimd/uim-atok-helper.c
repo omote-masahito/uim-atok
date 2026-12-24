@@ -477,9 +477,10 @@ static IIIMF_status connect_server(const char **why) {
  *
  * The owner: ATOK's windows belong to the input context they were opened
  * from, and so does what they commit.  atok.scm names the context
- * ("auxowner") before it starts uim-atok-tool; it is kept as
+ * ("auxowner") before it opens one; it is kept as
  * "<helper's pid> <context id>" in aux-owner beside the spool, and only
- * that context takes the text.  With no owner (the window was opened from
+ * that context takes the text.  What an owner has not taken is dropped
+ * when it goes or another one follows.  With no owner (the window was opened from
  * a shell, or the owner has gone) it is for whoever asks first.
  */
 #define SPOOL_MAX 256
@@ -526,21 +527,23 @@ static int owner_is(int id) {
  * (ONLY > 0: no longer that one). */
 static void owner_set(int id, int only) {
     char buf[64];
+    long pid = 0;
+    int oid = 0, ours;
+    ssize_t got;
     if (spool_fd < 0 || owner_fd < 0 || flock(spool_fd, LOCK_EX) != 0) return;
+    got = pread(owner_fd, buf, sizeof(buf) - 1, 0);
+    buf[got > 0 ? got : 0] = 0;
+    if (sscanf(buf, "%ld %d", &pid, &oid) != 2) pid = 0;
+    ours = pid == (long)getpid();
     if (id > 0) {
         int n = snprintf(buf, sizeof(buf), "%ld %d\n", (long)getpid(), id);
+        if (pid > 0 && !(ours && oid == id) && ftruncate(spool_fd, 0) != 0) { /* the other's text stays */ }
         if (ftruncate(owner_fd, 0) != 0 || pwrite(owner_fd, buf, (size_t)n, 0) != n) {
             if (ftruncate(owner_fd, 0) != 0) { /* nothing more to try */ }
         }
-    } else {
-        long pid = 0;
-        int oid = 0;
-        ssize_t n = pread(owner_fd, buf, sizeof(buf) - 1, 0);
-        if (n > 0) {
-            buf[n] = 0;
-            if (sscanf(buf, "%ld %d", &pid, &oid) == 2 && pid == (long)getpid() && (only <= 0 || oid == only)) {
-                if (ftruncate(owner_fd, 0) != 0) { /* a stale owner: the text then waits for it in vain */ }
-            }
+    } else if (ours && (only <= 0 || oid == only)) {
+        if (ftruncate(spool_fd, 0) != 0 || ftruncate(owner_fd, 0) != 0) {
+            /* a stale owner: the text then waits for it in vain */
         }
     }
     flock(spool_fd, LOCK_UN);

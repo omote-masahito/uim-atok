@@ -64,6 +64,7 @@ test/run-test.rb test/scheme/test-atok-key.scm   # ファイルを選ぶ
 - `test/scheme/` は `scm/atok.scm` の単体テストです。uim の `test2/` と同じく、SigScheme の `unittest` を使い、`uim-sh` で動かします。
 - `test/ruby/test-atok-im.rb` は、`uim-sh` で動く `atok.scm` に偽の helper（`fake-helper.rb`）をつなぎます。ATOK X3 は要りません。
 - `test/ruby/test-helper.rb` は helper そのもののテストです。ATOK X3 が無ければ、変換のテストは省きます。
+- `test/ruby/test-tools.rb` は `tools/` のシェルスクリプトのうち、root も ATOK X3 も要らない部分のテストです。
 - 試す helper は、ツリーでビルドしたもの（`helper-*/`、`build/out/`）、無ければインストール済みのものです。
   使ったものは最初に表示されます。環境変数 `UIM_ATOK_HELPER` と `UIM_ATOK_HELPER_IIIMD` で指定できます。
 - `uim-sh` は環境変数 `UIM_SH` で選べます（`UIM_SH=/opt/uim-196/bin/uim-sh` など）。

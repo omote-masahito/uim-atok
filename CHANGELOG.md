@@ -28,6 +28,28 @@ CHANGELOG-pre-release.md (in Japanese).
 * direct: the engine no longer crashes now and then, losing the
   composition, after ATOK's windows (`uim-atok-aux`) and the applications
   were restarted together.
+* ATOK's own windows are opened with the helper's `atok-helper-args`
+  (`uim-atok-tool ... -- HELPER-OPTION...`). With another `--data-dir`,
+  `--runtime-dir` or `--server` they belonged to another ATOK.
+* What ATOK's character palette commits for one application no longer goes
+  to another one that opens a window of ATOK, or is used, before the first
+  has taken it.
+* `uim-atok-aux` refuses an IIIMF server that the client library reached
+  over TCP instead of the unix socket (`--allow-tcp` permits it).
+* direct: ATOK's palette and its windows at the text cursor also come when
+  the engine could not be started at first and could later.
+* direct: an engine no longer takes the socket away from another one that
+  runs with other user data.
+* direct: fix memory errors in the IML library with a preedit of more than
+  512 characters or more than 5 attributes on one of them (not known to
+  happen with ATOK).
+* Fix a use after free in ATOK's windows when a notes window is destroyed
+  (`uim-atok-gtkfix.so`).
+* `install-system.sh`, `atokx3-install`: refuse tarballs with files or links
+  outside the places of ATOK X3 and its IIIMF, and stop when apt cannot tell
+  what it would remove.
+* `migrate-userdata.sh` ignores a `UIM_ATOK_DATA` that is not an absolute
+  path, as the engine does, and doesn't copy symbolic links to iiimd.
 * No more warnings when ATOK's palette is dragged and when the character
   palette is opened.
 

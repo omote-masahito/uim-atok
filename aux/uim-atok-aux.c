@@ -37,6 +37,9 @@
  *   uim-atok-aux [options] property|regword|charpalette|menu|palette
  *     --server NODE[,SERVICE]  the IIIMF server (default: $IIIM_SERVER, else
  *                              the library's default, iiimd's unix socket)
+ *     --allow-tcp              talk to an IIIMF server over TCP, too
+ *     --runtime-dir DIR        palette: where the direct helper's engine looks
+ *                              for us (default: $XDG_RUNTIME_DIR/uim-atok)
  *     --aux-object FILE        the auxiliary object (default: ATOK X3's)
  *     --im PREFIX              input method name prefix (default: atokx)
  *     --key CODE,MODIFIER      send this key instead (IIIMF key code)
@@ -996,6 +999,29 @@ static void init_service(void)
 /* ------------------------------------------------------------------ */
 /* the IIIMF server                                                     */
 
+/*
+ * The client library, when it cannot reach the unix socket it was given,
+ * turns to localhost:9010 over TCP, where anybody may listen
+ * (docs/security.md).  The helper is confined against that.  We cannot be:
+ * ATOK's programs, which inherit it, start the web browser for their help.
+ * So the connection is looked at, before anything but the handshake has
+ * passed and before any of those programs runs.
+ */
+static int allow_tcp;
+static int over_tcp(void)
+{
+    int fd;
+    for (fd = 3; fd < 1024; fd++) {
+        int domain = 0;
+        socklen_t len = sizeof(domain);
+        if (fd != ConnectionNumber(dpy)         /* ssh -X */
+            && getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) == 0
+            && (domain == AF_INET || domain == AF_INET6))
+            return 1;
+    }
+    return 0;
+}
+
 static void connect_server(const char *server, const char *im_prefix)
 {
     IIIMCF_attr attr;
@@ -1019,6 +1045,8 @@ static void connect_server(const char *server, const char *im_prefix)
     if (iiimcf_create_handle(attr, &handle) != IIIMF_STATUS_SUCCESS)
         die("cannot connect to the IIIMF server%s%s", server ? " " : "", server ? server : "");
     iiimcf_destroy_attr(attr);
+    if (!allow_tcp && over_tcp())
+        die("refused to talk to the IIIMF server over TCP - is iiimd (or the engine) running?");
 
     if (iiimcf_get_supported_input_methods(handle, &n, &ims) == IIIMF_STATUS_SUCCESS && ims) {
         for (i = 0; i < n; i++) {
@@ -1075,6 +1103,7 @@ static char listen_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
 static int commit_pending, state_pending;   /* to tell uim, once a round */
 
 /* Listens for the helpers of this display ($RUNTIME/uim-atok/aux-host-<display>). */
+static const char *runtime_opt;         /* --runtime-dir */
 static int relay_listen(void)
 {
     char dir[128], key[48];
@@ -1084,6 +1113,7 @@ static int relay_listen(void)
 
     if (listen_fd >= 0) return 1;
     if (!relay_display_key(DisplayString(dpy), key, sizeof(key)) || !relay_runtime_dir(dir, sizeof(dir))) return 0;
+    if (runtime_opt && (size_t)snprintf(dir, sizeof(dir), "%s", runtime_opt) >= sizeof(dir)) return 0;
     if (mkdir(dir, 0700) != 0 && errno != EEXIST) return 0;
     if (lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 077)) {
         note("%s is not a private directory of ours", dir);
@@ -1416,6 +1446,8 @@ static void usage(void)
     fprintf(stderr,
         "usage: uim-atok-aux [options] COMMAND\n"
         "  --server NODE[,SERVICE]  the IIIMF server (default: $IIIM_SERVER, else iiimd's socket)\n"
+        "  --allow-tcp              talk to an IIIMF server over TCP, too\n"
+        "  --runtime-dir DIR        palette: the direct helper's --runtime-dir\n"
         "  --aux-object FILE        the X auxiliary object (default: " ATOK_AUX_OBJECT ")\n"
         "  --im PREFIX              input method name prefix (default: atokx)\n"
         "  --key CODE,MODIFIER      the key to send instead of the command's\n"
@@ -1462,6 +1494,8 @@ int main(int argc, char **argv)
     close_inherited_fds();
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--server") && i + 1 < argc) server = argv[++i];
+        else if (!strcmp(argv[i], "--allow-tcp")) allow_tcp = 1;
+        else if (!strcmp(argv[i], "--runtime-dir") && i + 1 < argc) runtime_opt = argv[++i];
         else if (!strcmp(argv[i], "--aux-object") && i + 1 < argc) object = argv[++i];
         else if (!strcmp(argv[i], "--im") && i + 1 < argc) im_prefix = argv[++i];
         else if (!strcmp(argv[i], "--key") && i + 1 < argc) {

@@ -33,6 +33,9 @@ iml/SunIMSubr.c
   previous preedit with the current one ran to the previous length, past
   the end of the current text when the preedit got shorter, and followed
   the pointers found there.  (Crashed under AddressSanitizer.)
+  When the preedit outgrew the saved copy (512 characters), the array of
+  the saved feedback was freed before it was read, and once more after.
+  The saved feedback is cut at the size of its array.
   iml_make_preedit_draw_with_chgpos_inst(): a preedit that would not fit
   the fixed buffers (512 characters) is not drawn; the saved feedback is
   cut at the size of its array.

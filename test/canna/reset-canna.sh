@@ -26,17 +26,21 @@ if [ "${1:-}" = "--options" ]; then
     exit 0
 fi
 
+# what is in /tmp is done as the user: root would follow what others put there
+as_user() { runuser -u "$WHO" -- "$@"; }
+
 pkill -u "$WHO_UID" -f "uim-atok-helper-direct --engine .*$TMP/" 2>/dev/null || true
 if [ $HAVE_SYSTEMD = 1 ]; then systemctl stop iiimd-atok canna 2>/dev/null || true
 else pkill -x iiimd || true; pkill -x cannaserver || true; fi
 sleep 0.3
 [ -d "$SAVED" ] || cp -a "$DIC" "$SAVED"
-rm -rf "$DIC" "$TMP"
+rm -rf "$DIC"
+as_user rm -rf "$TMP"
 cp -a "$SAVED" "$DIC"
 if [ "${1:-}" = "--restore" ]; then
     rm -rf "$SAVED"
 else
-    install -d -m 700 -o "$WHO" -g "$(id -g "$WHO")" "$TMP" "$TMP/rt"
+    as_user mkdir -m 700 "$TMP" "$TMP/rt"
 fi
 if [ $HAVE_SYSTEMD = 1 ]; then
     systemctl start canna iiimd-atok

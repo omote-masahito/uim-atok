@@ -27,7 +27,11 @@ if [ -x "$IIIMD" ] && getent group iiim >/dev/null 2>&1 \
 fi
 # the two helpers keep ATOK's learning data in different places
 OLD=/var/lib/iiim/le/atokx3/users/$(id -un)
-NEW=${UIM_ATOK_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/uim-atok}/$(id -un)
+# (as the engine has it: a path that is not absolute does not count)
+NEW=$HOME/.local/share/uim-atok
+case ${XDG_DATA_HOME:-} in /*) NEW=$XDG_DATA_HOME/uim-atok ;; esac
+case ${UIM_ATOK_DATA:-} in /*) NEW=$UIM_ATOK_DATA ;; esac
+NEW=$NEW/$(id -un)
 if [ -x "$DIRECT" ] && [ -d "$OLD" ] && [ ! -d "$NEW" ]; then
     echo "note: your ATOK learning data so far is iiimd's, in $OLD."
     echo "      To use it with the direct helper:  $(dirname "$0")/migrate-userdata.sh"

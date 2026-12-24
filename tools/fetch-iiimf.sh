@@ -60,6 +60,8 @@ unpack() {
     fi
 }
 
+# DIR/root is deleted below: only one that this script made (not /root)
+[ ! -e "$DIR/root" ] || [ -d "$DIR/debs" ] || fail "$DIR/root exists and is not of this script; give another DIR"
 mkdir -p "$DIR/debs"
 rm -rf "$DIR/root"
 mkdir -p "$DIR/root"

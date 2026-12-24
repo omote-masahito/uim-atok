@@ -168,6 +168,17 @@
         "--palette-window" (if atok-palette-window? "on" "off")
         "--status-window" (if atok-status-window? "on" "off")))
 
+;; the command line for its window WHAT; the engine it may start and the
+;; server it goes to are those of the helper, so it gets the same arguments
+(define (atok-tool-command-line what)
+  (append (list atok-tool-command
+                "--backend" (symbol->string atok-backend))
+          (atok-tool-window-args)
+          (list what)
+          (if (null? atok-helper-args)
+              '()
+              (cons "--" atok-helper-args))))
+
 (define atok-im-name-label (N_ "ATOK"))
 (define atok-im-short-desc (N_ "ATOK X3"))
 
@@ -805,10 +816,7 @@
         (set! atok-palette-started (time))
         (let ((pid (process-with-daemon
                     atok-tool-command
-                    (append (list atok-tool-command
-                                  "--backend" (symbol->string atok-backend))
-                            (atok-tool-window-args)
-                            (list "palette")))))
+                    (atok-tool-command-line "palette"))))
           (if (and (integer? pid) (> pid 0))
               (process-waitpid pid 0))))))
 
@@ -848,16 +856,15 @@
          (not (atok-context-has-preedit ac))
          (assoc what atok-tool-key-alist))
     => (lambda (key)
+         ;; the window may be up already, opened from another context
+         (atok-request-quiet ac "auxowner" #f)
          (atok-update ac (atok-request ac "key" (cdr key) 0 2))
          #t))
    ((atok-tool-available?)
     (atok-request-quiet ac "auxowner" #t)
     (let ((pid (process-with-daemon
                 atok-tool-command
-                (append (list atok-tool-command
-                              "--backend" (symbol->string atok-backend))
-                        (atok-tool-window-args)
-                        (list what)))))
+                (atok-tool-command-line what))))
       (if (and (integer? pid) (> pid 0))
           (process-waitpid pid 0))
       #t))

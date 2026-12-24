@@ -93,6 +93,20 @@ class HelperRelayTest < Test::Unit::TestCase
     assert_equal(1, @sandbox.engine_pids.size)
   end
 
+  # it would take the socket away from the clients of the first
+  def test_direct_an_engine_with_other_data
+    first = direct
+    first.ask("hello")
+    pids = @sandbox.engine_pids
+    out, status = Open3.capture2e(@sandbox.env, helper_path("direct"), "--engine", "--idle", "1",
+                                  "--data-dir", File.join(@sandbox.dir, "other"),
+                                  "--runtime-dir", @sandbox.engine_dir)
+    assert_false(status.success?, out)
+    assert_equal(pids, @sandbox.engine_pids)
+    assert_true(direct.ask("hello")[:"uim-atok-helper"], "the first one can still be reached")
+    assert_equal(pids, @sandbox.engine_pids)
+  end
+
   def test_direct_the_engine_was_killed
     helper = direct
     helper.ask("hello")
@@ -114,7 +128,11 @@ class HelperRelayTest < Test::Unit::TestCase
   def test_direct_runtime_directory_open_to_others
     File.chmod(0755, @sandbox.engine_dir)
     helper = direct
-    assert_equal(:unknown, helper.ask("hello")[:sandbox])
+    hello = helper.ask("hello")
+    assert_equal(:unknown, hello[:sandbox])
+    # atok.scm asks once: what a later engine can do is said now
+    assert_true(hello[:"aux-relay"])
+    assert_true(hello[:spot])
     assert_error(:"no-server", helper.ask("new"))
     assert_empty(@sandbox.engine_pids)
   end

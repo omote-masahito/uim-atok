@@ -39,14 +39,15 @@ typedef struct { char *le; int type; void *owner; } lfopc_t;
 #define TR(...) do { if (fop_trace) { FILE *f_ = engine_log ? engine_log : stderr; \
                                       fprintf(f_, "  fop: " __VA_ARGS__); fputc('\n', f_); fflush(f_); } } while (0)
 
-/* returns path or a mapped copy in buf */
+/* returns path or a mapped copy in buf; "" (ENOENT to every call) rather
+ * than the cut-off path of some other file */
 static const char *mp(const char *path, char *buf, size_t n)
 {
     size_t l;
     if (!path || !fop_map_from || !fop_map_to) return path;
     l = strlen(fop_map_from);
     if (strncmp(path, fop_map_from, l) == 0 && (path[l] == '/' || path[l] == 0)) {
-        snprintf(buf, n, "%s%s", fop_map_to, path + l);
+        if ((size_t)snprintf(buf, n, "%s%s", fop_map_to, path + l) >= n) return "";
         return buf;
     }
     return path;

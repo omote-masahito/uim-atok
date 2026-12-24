@@ -13,14 +13,17 @@
 static uim_context uc;
 static char preedit[1024];
 
+static void preedit_add(const char *str) {
+    size_t n = strlen(preedit);
+    snprintf(preedit + n, sizeof preedit - n, "%s", str);
+}
 static void commit_cb(void *ptr, const char *str) { printf("  COMMIT \"%s\"\n", str); }
 static void clear_cb(void *ptr) { preedit[0] = 0; }
 static void pushback_cb(void *ptr, int attr, const char *str) {
-    char buf[256];
-    if (attr & UPreeditAttr_Cursor && !*str) { strcat(preedit, "|"); return; }
-    snprintf(buf, sizeof buf, "%s%s%s", (attr & UPreeditAttr_Reverse) ? "[" : "",
-             str, (attr & UPreeditAttr_Reverse) ? "]" : "");
-    strcat(preedit, buf);
+    if (attr & UPreeditAttr_Cursor && !*str) { preedit_add("|"); return; }
+    if (attr & UPreeditAttr_Reverse) preedit_add("[");
+    preedit_add(str);
+    if (attr & UPreeditAttr_Reverse) preedit_add("]");
 }
 static void update_cb(void *ptr) { printf("  preedit: %s\n", preedit[0] ? preedit : "(empty)"); }
 

@@ -346,7 +346,7 @@ iml_make_preedit_draw_with_caret_inst(
     if ((cwl + 1) > s->PreEditTextBufferSize) {
         IMFeedbackList *flist;
         free(s->PreEditTextInfo.text->text.utf_chars);
-        free(s->PreEditTextInfo.text->feedback);
+        /* uim-atok: feedback was freed here already, before the loop reads it */
         for (i = 0; i < s->PreEditTextBufferSize; i++) {
             flist = &s->PreEditTextInfo.text->feedback[i];
             if (flist) {
@@ -375,7 +375,9 @@ iml_make_preedit_draw_with_caret_inst(
         IMFeedbackList *fblp = &s->PreEditTextInfo.text->feedback[i];
         IMFeedbackList *fblc = &cfb[i];
         fblp->count_feedbacks = fblc->count_feedbacks;
-        for (j = 0; j < fblc->count_feedbacks; j++) {
+        if (fblp->count_feedbacks > DEFAULTFeedbackSize)    /* uim-atok: size of fblp->feedbacks */
+            fblp->count_feedbacks = DEFAULTFeedbackSize;
+        for (j = 0; j < fblp->count_feedbacks; j++) {       /* uim-atok: was fblc-> */
             IMFeedback *fbp = &fblp->feedbacks[j];
             IMFeedback *fbc = &fblc->feedbacks[j];
             IM_FEEDBACK_TYPE(fbp) = IM_FEEDBACK_TYPE(fbc);

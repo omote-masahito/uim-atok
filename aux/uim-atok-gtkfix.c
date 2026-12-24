@@ -165,7 +165,7 @@ static void (*real_move)(void *, int, int);
 
 /* a notes window: where ATOK wants it, and its size here */
 static struct note {
-    void *win;
+    void *win;                      /* NULL once it is destroyed, or for a free slot */
     int x, y, moved, w, h;
     int *text;                      /* the GtkDrawingArea of the text, NULL once it is destroyed */
     int text_h;                     /* and the height ATOK gives it */
@@ -182,16 +182,23 @@ static struct { void *win; int x; } cand;   /* the last other window moved: the 
 
 static struct note *note_of(void *win, int add)
 {
+    void (*weak)(void *, void **) = (void (*)(void *, void **))dlsym(RTLD_DEFAULT, "g_object_add_weak_pointer");
+    void (*unweak)(void *, void **) = (void (*)(void *, void **))dlsym(RTLD_DEFAULT, "g_object_remove_weak_pointer");
+    int (*source_remove)(unsigned) = (int (*)(unsigned))dlsym(RTLD_DEFAULT, "g_source_remove");
+    struct note *n = NULL;
     unsigned i;
     for (i = 0; i < sizeof(notes) / sizeof(notes[0]); i++) {
         if (notes[i].win == win) return &notes[i];
-        if (!notes[i].win) {
-            if (!add) return NULL;
-            notes[i].win = win;
-            return &notes[i];
-        }
+        if (!n && !notes[i].win) n = &notes[i];
     }
-    return NULL;
+    if (!add || !n || !weak || !unweak || !source_remove) return NULL;
+    /* what the window before in this slot has left */
+    if (n->timer) source_remove(n->timer);
+    if (n->text) unweak(n->text, (void **)&n->text);
+    memset(n, 0, sizeof(*n));
+    n->win = win;
+    weak(win, &n->win);
+    return n;
 }
 
 /* the screen and its fonts' resolution / 96, at least 1; 0 if unknown */
@@ -284,6 +291,7 @@ static int shrink(void *data)
     double scale;
 
     n->timer = 0;
+    if (!n->win) return 0;
     if (((int *)n->win)[ALLOC_H] != n->h || (scale = screen_scale(n->win, &sw, &sh)) <= 1) return 0;
     if (n->text && shown_in(n->text, n->win)) {
         int *port = (int *)n->text[PARENT];     /* GtkJViewport, with a frame of 2 pixels */

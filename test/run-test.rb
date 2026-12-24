@@ -12,7 +12,8 @@
 # test/scheme/  unit tests of scm/atok.scm, in uim-sh with SigScheme's
 #               unittest library (as uim's test2/)
 # test/ruby/    test-unit: atok.scm in uim-sh with a helper process, and the
-#               helpers themselves.  What needs ATOK X3 is omitted without it.
+#               helpers themselves, and tools/.  What needs ATOK X3 is omitted
+#               without it.
 #
 # The user's engine, settings and learning data are not touched.
 #
