@@ -18,3 +18,7 @@
 /debian/uim-atok-aux/
 /debian/atokx3-installer/
 /debian/uim-atok-iiimd.iiimd-atok.service
+CLAUDE.md
+CLAUDE.local.md
+/.claude/
+/.claude/*

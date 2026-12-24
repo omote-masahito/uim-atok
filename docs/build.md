@@ -53,6 +53,23 @@ Debian の im-sdk と ATOK X3 の IIIMF について（確かめたこと）：
   helper の応答（両方式）は、メディアの IIIMF でビルドしたものと同じだった。ATOK 自身の窓（解説、同音語用例、パレット）も同じに出た。
 - uim-atok の IML（`helper-direct/iml`、`include`）も、Debian の im-sdk と同じ svn2814 のもの（同じファイルはバイト単位で同一）。
 
+## テスト
+
+```sh
+sudo apt install uim ruby       # uim-sh と、ruby に付属する test-unit
+test/run-test.rb                                 # すべて
+test/run-test.rb test/scheme/test-atok-key.scm   # ファイルを選ぶ
+```
+
+- `test/scheme/` は `scm/atok.scm` の単体テストです。uim の `test2/` と同じく、SigScheme の `unittest` を使い、`uim-sh` で動かします。
+- `test/ruby/test-atok-im.rb` は、`uim-sh` で動く `atok.scm` に偽の helper（`fake-helper.rb`）をつなぎます。ATOK X3 は要りません。
+- `test/ruby/test-helper.rb` は helper そのもののテストです。ATOK X3 が無ければ、変換のテストは省きます。
+- 試す helper は、ツリーでビルドしたもの（`helper-*/`、`build/out/`）、無ければインストール済みのものです。
+  使ったものは最初に表示されます。環境変数 `UIM_ATOK_HELPER` と `UIM_ATOK_HELPER_IIIMD` で指定できます。
+- `uim-sh` は環境変数 `UIM_SH` で選べます（`UIM_SH=/opt/uim-196/bin/uim-sh` など）。
+- 普段のエンジン、設定、学習データには触りません。
+- GitHub Actions でも、ATOK X3 の要らないテストをビルドの後に動かします。
+
 ## 関連資料
 
 [README](../README.md) ／ [deb パッケージで導入する](deb.md) ／ [helper のプロトコルとソース構成](protocol.md)

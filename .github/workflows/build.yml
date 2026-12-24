@@ -3,7 +3,8 @@
 # fetched from snapshot.debian.org and checked against their SHA-256
 # (tools/fetch-iiimf.sh).  Nothing of ATOK X3 is used, stored or published
 # here; ATOK X3's packages are made by atokx3-install on the user's computer.
-# This checks that they build (and lintian's view of the packages); what is
+# This checks that they build (and lintian's view of the packages) and runs
+# the tests that need no ATOK X3 (test/run-test.rb); what is
 # built is not kept as an artifact or attached to a release: uim-atok's
 # packages are not distributed for now (README).
 name: build
@@ -26,12 +27,21 @@ jobs:
           dpkg --add-architecture i386
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates curl git make binutils gcc-multilib libc6-dev-i386 libx11-dev:i386
+            ca-certificates curl git make binutils gcc-multilib libc6-dev-i386 libx11-dev:i386 \
+            uim ruby
       - uses: actions/checkout@v4
       - name: Check the shell scripts
         run: for f in tools/*.sh tools/uim-atok-tool tools/atokx3-install; do sh -n "$f"; done
       - name: Build
         run: tools/build-binaries.sh build/out
+      # Without ATOK X3, the tests that convert with it are omitted.  The
+      # helpers are named so that a missing one is an error; the iiimd one
+      # needs the IIIMF client library it was built with.
+      - name: Test
+        env:
+          UIM_ATOK_HELPER: build/out/uim-atok-helper-direct
+          UIM_ATOK_HELPER_IIIMD: build/out/uim-atok-helper-iiimd
+        run: LD_LIBRARY_PATH="$PWD/build/iiimf/root/usr/lib" test/run-test.rb -- -v
 
   deb:
     runs-on: ubuntu-24.04

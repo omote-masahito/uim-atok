@@ -129,6 +129,12 @@ pkill -u "$(id -u)" -f 'uim-atok-helper-direct --engine'
 候補窓の位置をスクリーンショットで確かめるためのものです。
 撮影には `SHOT_CMD` で指定したコマンドを使います。
 
+`test/desktop-test.sh` は、Claude Code の linux-use プラグインのデスクトップ（headless の labwc と Xwayland）に、
+`test/gtkview.c` のウィンドウを Wayland と X11 で 1 つずつ開きます。
+エンジン・設定・学習データは普段のものと別で、終了すると、起動したものをすべて止めます。
+ビルドした helper を試すには `--helper helper-direct/uim-atok-helper-direct`、ほかのアプリを試すには `-- コマンド` を付けます。
+labwc なので、`gnome-shell/` の拡張機能が必要な機能は確かめられません。
+
 ## 関連資料
 
 [README](../README.md) ／ [既知の問題と制約](limitations.md) ／ [方式の切り替えと学習データの移行](migration.md) ／ [隔離の範囲とセキュリティ](security.md)

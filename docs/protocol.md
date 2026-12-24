@@ -50,9 +50,11 @@ ATOK パレットの中継のやりとりは `relay/auxrelay.h` の先頭に書�
   `atokx3-install` は ATOK X3 のパッケージを作るコマンド、`atokx3-media.sh` はそれと `install-system.sh` が共有する、
   メディアと更新モジュールの探すためのスクリプト。
 - `debian/`：deb パッケージ。`man/`：`atokx3-install` と `uim-atok-tool` の man ページ。
-- `.github/workflows/build.yml`：GitHub Actions でのビルドとパッケージ作りの確かめ（できたものは置かない）。
+- `.github/workflows/build.yml`：GitHub Actions でのビルド、ATOK X3 の要らないテスト、パッケージ作りの確かめ（できたものは置かない）。
+- `test/run-test.rb`：自動テスト（[ビルド](build.md#テスト)）。`test/scheme/` は `atok.scm` の単体テスト、
+  `test/ruby/` は `atok.scm` と helper をプロセスとして動かすテスト。
 - `test/`：`helpertest.py`（helper を手で動かす）、`difftest.py`（2 つの helper の比較）、
-  `reset-atok-data.sh`（その比較のためのフック）、`canna/`（Canna LE での確認）、`uimtest.c`、`wltest.c`、`gtkview.c`、
+  `reset-atok-data.sh`（その比較のためのフック）、`canna/`（Canna LE での確認）、`uimtest.c`、`wltest.c`、`gtkview.c`、`desktop-test.sh`、
   `iiimp-fuzz.py`（direct 方式の IIIMP の受け口に壊れたメッセージを送る）。
 
 ## 関連資料
